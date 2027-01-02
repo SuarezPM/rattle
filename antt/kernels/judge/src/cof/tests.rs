@@ -1,7 +1,8 @@
 // Copyright 2026 The Rattle contributors
 // SPDX-License-Identifier: Apache-2.0
 
-//! `equivalent` against the two implications, which it was before it looked at operands.
+//! `equivalent` against the two implications, which it was before it looked at operands. And what the kernel says of
+//! cofibrations against truth tables, which share no code with it.
 
 use super::*;
 use crate::globals::{Decl, Globals, Item, Mentions, Symbol};
@@ -234,4 +235,135 @@ fn many_reordered_factors_are_not_multiplied_out() {
     let b = grouped(&mut seed, true, &all);
     let new = said(&mut m, [&a, &b], None, false);
     assert!(new.holds && new.work == 0);
+}
+
+/// A place for each dimension, where 0 and 1 are the ends and the others points of which nothing is known; and which
+/// cofibration variables and which symbols hold.
+#[derive(Clone, Copy)]
+struct World {
+    dims: [(Val, usize); 5],
+    vars: [(Val, bool); 2],
+    symbols: [(Val, bool); 2],
+}
+
+/// What a form says there, by the book: nothing of the kernel is asked.
+fn truth(f: &Form, w: &World) -> bool {
+    let place = |r: Val| match r {
+        Val::ZERO => 0,
+        Val::ONE => 1,
+        _ => w.dims.iter().find(|e| e.0 == r).expect("a dimension").1,
+    };
+    match *f {
+        Form::Imm(Val::TOP) => true,
+        Form::Imm(Val::BOT) => false,
+        Form::Imm(v) => {
+            let mut known = w.vars.iter().chain(&w.symbols);
+            known.find(|e| e.0 == v).expect("a variable or a symbol").1
+        }
+        Form::Eq(r, s) => place(r) == place(s),
+        Form::Of(true, ref a, ref b) => truth(a, w) && truth(b, w),
+        Form::Of(false, ref a, ref b) => truth(a, w) || truth(b, w),
+    }
+}
+
+/// Every world up to the names of the points that are neither 0 nor 1.
+fn worlds(symbols: [Val; 2]) -> Vec<World> {
+    let names = [0, 1, 2, EXACT, EXACT + 2].map(Val::dim);
+    let mut places = vec![(vec![], 2)];
+    for _ in names {
+        places = Vec::from_iter(places.iter().flat_map(|(at, next): &(Vec<usize>, usize)| {
+            (0..=*next).map(|p| ([&at[..], &[p]].concat(), *next.max(&(p + 1))))
+        }));
+    }
+    let mut all = Vec::new();
+    for (at, _) in places {
+        for bits in 0..16 {
+            let on = |k: usize| bits >> k & 1 == 1;
+            all.push(World {
+                dims: std::array::from_fn(|k| (names[k], at[k])),
+                vars: [
+                    (Val::imm(Imm::CofVar, 3), on(0)),
+                    (Val::imm(Imm::CofVar, EXACT + 1), on(1)),
+                ],
+                symbols: [(symbols[0], on(2)), (symbols[1], on(3))],
+            });
+        }
+    }
+    all
+}
+
+/// `entails`, `equivalent` and `for_all` against a judge that shares no code with them. One form entails another exactly
+/// when no world has the first without the second.
+#[test]
+fn the_answers_are_those_of_the_truth_tables() {
+    let (g, memory) = (Globals::new(1 << 20), Memory::new(1 << 22).expect("room"));
+    let symbols = symbols(&g);
+    let all = worlds(symbols);
+    let (mut m, mut seed, mut counts) = (Machine::new(&g, &memory), 4, [0; 4]);
+    for case in 0..1500 {
+        let depth = 1 + case % 4;
+        let [a, b] = [0; 2].map(|_| form(&mut seed, depth, &symbols));
+        // (by chance few pairs entail one another)
+        let b = match case % 3 {
+            0 => b,
+            1 => of(false, b, a.clone()),
+            _ => {
+                let mut parts = Vec::new();
+                operands(&a, true, &mut parts);
+                parts.swap_remove(below(&mut seed, parts.len()))
+            }
+        };
+        m.begin(u64::MAX, u64::MAX, 0);
+        let [x, y] = [&a, &b].map(|f| made(&mut m, f));
+        let said = [m.entails(x, y), m.entails(y, x), m.equivalent(x, y)];
+        let there = all.iter().all(|w| !truth(&a, w) || truth(&b, w));
+        let back = all.iter().all(|w| !truth(&b, w) || truth(&a, w));
+        assert_eq!(said, [there, back, there && back]);
+        counts[usize::from(there)] += 1;
+        // ∀x.a holds where `a` does with x at a point of its own
+        let x_at = below(&mut seed, 5);
+        let dim = all[0].dims[x_at].0;
+        let every = m.for_all(dim.atom().expect("a variable"), x);
+        for (k, w) in all.iter().enumerate().filter(|(k, _)| k % 7 == case % 7) {
+            let mut moved = *w;
+            moved.dims[x_at].1 = 9;
+            let want = truth(&a, &moved);
+            assert_eq!(read(&m, every, w), want, "{k}");
+            counts[2 + usize::from(want)] += 1;
+        }
+    }
+    assert!(counts.iter().all(|&n| n > 200), "{counts:?}");
+}
+
+/// The truth of a cofibration that the kernel made.
+fn read(m: &Machine, c: Val, w: &World) -> bool {
+    fn back(m: &Machine, c: Val) -> Form {
+        match m.cof_view(c) {
+            Cof::Known(_) | Cof::Var(_) | Cof::Sym(_) => Form::Imm(c),
+            Cof::Eq(r, s) => Form::Eq(r, s),
+            Cof::And(a, b) => of(true, back(m, a), back(m, b)),
+            Cof::Or(a, b) => of(false, back(m, a), back(m, b)),
+        }
+    }
+    truth(&back(m, c), w)
+}
+
+/// A conjunction that is written back names its symbols by their ranks, so an answer that holds two rests on both.
+#[test]
+fn the_order_of_symbols_is_a_read_of_their_ranks() {
+    let (g, memory) = (Globals::new(1 << 20), Memory::new(1 << 22).expect("room"));
+    let [p, q] = symbols(&g);
+    let mut m = Machine::new(&g, &memory);
+    let mut ranks = |c: fn(&mut Machine, Val, Val) -> Val| {
+        m.begin(u64::MAX, u64::MAX, 0);
+        let c = c(&mut m, p, q);
+        m.for_all(0, c);
+        let noted = m.reads.noted();
+        noted
+            .iter()
+            .filter(|&&r| r & 1 << Read::Rank as u32 != 0)
+            .count()
+    };
+    assert_eq!(ranks(|m, p, q| m.cof_and(p, q)), 2);
+    assert_eq!(ranks(|m, p, q| m.cof_or(p, q)), 0);
 }
