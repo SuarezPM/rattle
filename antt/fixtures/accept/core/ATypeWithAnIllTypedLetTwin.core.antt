@@ -1,0 +1,33 @@
+-- expect: accept
+-- Copyright 2026 Rattle Foundation contributors
+-- SPDX-License-Identifier: Apache-2.0
+-- The twin of `ATypeWithAnIllTypedLet`: what the `let` binds has its type, and the body is the same.
+
+data B : Type 0 where
+  tt : B
+  ff : B
+
+symbol υ
+
+axiom A : Type 0
+
+axiom a : A
+
+axiom b : A
+
+axiom P : A → Type 0
+
+idP : (x : A) → P x → P x
+idP = λ x y. y
+
+ck : (x : A) → P x → B
+ck = λ x y. tt
+
+kb : B → B → B
+kb = λ x y. tt
+
+fa : (φ : 𝔽) → ([φ] → B) → B
+fa = λ (φ : 𝔽) h. tt
+
+t : let x : A = a in A
+t = a
