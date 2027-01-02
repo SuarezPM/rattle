@@ -3,7 +3,7 @@
 `kernels/proved` and the three crates below it are the second kernel behind the wire (`wire.md`). `antt-core` runs it, and a build by `tools/cfg/recheck.toml` asks it after each yes of `antt-judge`.
 Charon and Aeneas translate its rules to Lean, where that translation is proved sound. The proof is not published, and is kept outside this tree. Paths of Lean files below are from the proof's folder `Antt`.
 
-The theorem is about the code at commit `3237c1496b` of this repository. Later changes are not covered. Since that commit, `antt/kernels/proved` has changed in 24 files (1,085 lines added, 55 removed), among them `kernel/src/wire.rs`, `kernel/src/advice/` and `src/lib.rs` — files that the claim below rests on. `git diff 3237c1496b HEAD -- antt/kernels/proved` in this repository lists every changed file; nobody here can rerun the proof.
+The theorem is about the code at commit `3237c1496b` of this repository. Later changes are not covered. Between that commit and `a42f9c015d9e`, `antt/kernels/proved` changed in 24 files (1,085 lines added, 55 removed) — `git diff --shortstat 3237c1496b a42f9c015d9e -- antt/kernels/proved` in this repository gives exactly those numbers — among them `kernel/src/wire.rs`, `kernel/src/advice/` and `src/lib.rs`, files that the claim below rests on. `git diff 3237c1496b HEAD -- antt/kernels/proved` lists every file changed since the proved revision; nobody here can rerun the proof.
 
 ## What is proved
 

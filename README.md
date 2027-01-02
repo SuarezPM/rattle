@@ -44,117 +44,39 @@ Rattle is a programming language that proves your code does what you say it does
 
 ## Get started
 
-To try Rattle without installing it, use the [Rattle playground](https://rattleplayground.dev), an independent site by [Mabon Gwyn](https://github.com/Maby0). It proves and runs your program on its own server, with our compiler.
-
-On Linux with an x86-64 processor (AVX2) and Python 3.11 or newer:
+You need [Python](https://www.python.org/downloads/) 3.11 or newer. On Linux or a Mac:
 
 ```sh
 curl -fsSL https://rattlefoundation.org/install.sh | sh
-. ~/.rattle/env
-cargo-rattle new hello && cd hello && cargo-rattle run && cargo-rattle prove
 ```
 
-The script checks the SHA-256 of the download and unpacks it in your home folder, without root. [By hand](https://rattlefoundation.org/install/#by-hand) works too, and so do [Homebrew](https://brew.sh) and Docker:
-
-```sh
-brew install rattle-foundation/tap/rattle
-docker run --rm ghcr.io/rattle-foundation/rattle:light cargo-rattle --version
-```
-
-[How to use the images](https://github.com/rattle-foundation/containers) shows the way to a proof in a container and in GitHub Actions. Without a container, the action [`setup-rattle`](https://github.com/rattle-foundation/setup-rattle) installs Rattle and its step `setup-rattle/prove` proves your package on each push. [Workflows to copy](https://github.com/rattle-foundation/rattle/blob/v0.1.0/stack/deploy/README.md#workflows-to-copy-for-github-actions) publish or run a program that was just proved; one of them, for any container image, proves nothing and says so.
-
-Then write [your first proof](https://docs.rattlefoundation.org/docs/first-proof). Rattle 0.1 is early and nobody has audited it, so use it only on code that you trust.
-
-**Coming from a preview?** Please update: the previews have security issues that 0.1.0 fixes ([which versions get fixes](SECURITY.md#which-versions-get-fixes)).
-
-Version 0.1.0 is built from the tag [`v0.1.0`](https://github.com/rattle-foundation/rattle/tree/v0.1.0). The `main` branch holds newer work.
-
-For more practice, [Proofs All the Way Down](https://proofsallthewaydown.com/) by Justin Leitgeb is an independent book with exercises, solutions and proofs you can try in your browser.
-
-<details>
-<summary><b>Windows</b></summary>
-
-<br>
-
-In PowerShell, with Python 3.11 or newer. Programs build and run on Windows, and no proof covers them yet. With the proof kit, a separate optional download, `cargo-rattle prove` [proves the program for Linux](rattle/docs/windows.md#cargo-rattle-prove-on-windows).
+On Windows, in PowerShell:
 
 ```powershell
 irm https://rattlefoundation.org/install.ps1 | iex
-cargo-rattle new hello; cd hello; cargo-rattle run
 ```
 
-Or with [Scoop](https://scoop.sh):
-
-```powershell
-scoop bucket add rattle https://github.com/rattle-foundation/scoop-bucket
-scoop install rattle
-```
-
-Pages that say `cargo rattle` mean this program: without Cargo, write `cargo-rattle`.
-
-Windows may warn about the programs, since they carry no publisher certificate. Choose "More info", then "Run anyway".
-
-</details>
-
-<details>
-<summary><b>Mac</b></summary>
-
-<br>
-
-A preview of the compiler runs on Apple silicon with macOS 15 or later: it builds, runs and tests programs, and no proof covers the executable. C code can call a Rattle function there through a pointer, not by its name ([Rattle on macOS](rattle/docs/macos.md)).
-
-AnTT, the proof checker, runs there too: `brew install rattle-foundation/tap/antt`, or take [the package](https://github.com/rattle-foundation/rattle/releases/download/v0.1.0/antt-aarch64-macos.tar.gz). For proofs of your program, use [a Linux VM](antt/docs/building-on-macos.md).
-
-</details>
-
-<details>
-<summary><b>Check the download</b></summary>
-
-<br>
-
-Each release has a file [`SHA256SUMS`](https://github.com/rattle-foundation/rattle/releases/download/v0.1.0/SHA256SUMS). Put it beside the archive.
+Then open a new terminal and make your first program:
 
 ```sh
-sha256sum --check --ignore-missing SHA256SUMS
+cargo-rattle new hello
+cd hello
+cargo-rattle run
+cargo-rattle prove
 ```
 
-In PowerShell, these two lines must show the same hash, apart from capital letters:
+`prove` works on x86-64 Linux, and on Windows with the [proof kit](rattle/docs/windows.md#cargo-rattle-prove-on-windows). The [Mac preview](rattle/docs/macos.md) builds and runs programs, but can't prove them yet.
 
-```powershell
-(Get-FileHash rattle-x86_64-windows.zip -Algorithm SHA256).Hash
-Select-String rattle-x86_64-windows.zip SHA256SUMS
-```
+### Next steps
 
-The checksums show that a file is the one published, not who made it. For that, GitHub signs an attestation over the release's tag, commit and files. Sign in to [`gh`](https://cli.github.com/) and check it, with your file's name for `FILE`:
+- [Write your first proof](https://docs.rattlefoundation.org/docs/first-proof)
+- [Practice with exercises](https://proofsallthewaydown.com/) in Proofs All the Way Down, an independent book by Justin Leitgeb
+- [Try Rattle without installing it](https://rattleplayground.dev) on an independent playground by [Mabon Gwyn](https://github.com/Maby0)
+- [Prove every push](https://github.com/rattle-foundation/setup-rattle) with GitHub Actions
+- [Install it another way](https://rattlefoundation.org/install/), with Homebrew, Scoop, Docker or by hand, and check the download
+- [Use AnTT on its own](antt/README.md#getting-started), the proof checker behind Rattle
 
-```sh
-gh release verify v0.1.0 -R rattle-foundation/rattle
-gh release verify-asset v0.1.0 FILE -R rattle-foundation/rattle
-```
-
-It is no publisher certificate, so Windows and macOS may still warn.
-
-</details>
-
-<details>
-<summary><b>AnTT, the proof checker, on its own</b></summary>
-
-<br>
-
-Download `antt-x86_64-linux.tar.gz`, `antt-x86_64-windows.zip` or, for Apple silicon, `antt-aarch64-macos.tar.gz` from [the release page](https://github.com/rattle-foundation/rattle/releases/tag/v0.1.0), unpack it, run `./antt check lib` (`.\antt.exe check lib` on Windows), and write [your first proof in AnTT](antt/docs/first-proof.md).
-
-To build it yourself on Linux or a Mac, you need git, a C compiler and [rustup](https://rustup.rs). It takes about 15 minutes and 9 GiB of memory.
-
-```sh
-git clone https://github.com/rattle-foundation/rattle
-cd rattle/antt
-cargo build --release -p antt -p antt-core
-target/release/antt check lib
-```
-
-The Rattle compiler [builds from source](rattle/README.md#building-from-source) on Linux too, which takes hours.
-
-</details>
+Rattle 0.1 is early and nobody has audited it, so use it only on code that you trust. Coming from a preview? Please update: the previews have security issues that 0.1.0 fixes ([which versions get fixes](SECURITY.md#which-versions-get-fixes)).
 
 ## Platform support
 
