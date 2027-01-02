@@ -306,6 +306,9 @@ jobs:
       - name: Tests of the affected crates that take little time
         env:
           PLAN: ${{ needs.plan.outputs.plan }}
+          # A test program that hangs is stopped and named: this step shows its output only at its end. All the quick crates
+          # together are 240 s (tools/ci/plan.py), so no program of theirs is near 720.
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: timeout --foreground 720
         run: |
           printf '%s' "$PLAN" > "$RUNNER_TEMP/plan.json"
           python3 -B tools/check.py --ci --group antt-fast --base HEAD --plan-file "$RUNNER_TEMP/plan.json" --summary "$GITHUB_STEP_SUMMARY"

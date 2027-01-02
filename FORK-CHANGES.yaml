@@ -190,6 +190,7 @@ files:
   - {"path": "antt/tools/par-tests/par_tests.py", "change": "edited", "why": "A repeated name in the list of ignored tests cannot stand in for a missing test (#23)"}
   - {"path": "antt/tools/par-tests/par_tests.py", "change": "edited", "why": "Reject empty paths for `--ignored` and `--without` before running tests (#146)"}
   - {"path": "antt/tools/par-tests/par_tests.py", "change": "edited", "why": "`run --passed FOLDER`, off unless given and used by no gate, starts the programs that failed first, and none that passed before while all that it hangs on is the same (#456)"}
+  - {"path": "antt/tools/par-tests/par_tests.py", "change": "edited", "why": "A test program that hangs is stopped and named after its time limit"}
   - {"path": "antt/docs/layout.md", "change": "edited", "why": "Describe `par_tests.py run --passed` (#456)"}
   - {"path": "x86-model/x86-examples/nginx/run.sh", "change": "edited", "why": "Stop the server only if the pid that the guest wrote is a process of this run (#97)"}
   - {"path": "x86-model/x86-examples/doom/run.sh", "change": "edited", "why": "Keep the guest's frame names whole and out of `mv`'s options, and replace its links rather than follow them (#97)"}

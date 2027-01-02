@@ -152,6 +152,8 @@ python3 -B stack/image/test.py  # random PNG and JPEG files read here and by Pil
 python3 -B stack/guide/test.py  # GUIDE.md against the real program (PostgreSQL too when PGHOST is set)
 ```
 
+A crate's tests that run for longer than 300 s (`STACK_PROGRAM_TIMEOUT`) are stopped and named (with GNU `timeout`, so not on macOS).
+
 You need a stable `rustc` (1.100 worked). Some tests also run Node.js. Without `node` on `PATH`, `stack/test.sh` runs the other tests of every requested crate and lists the skipped tests by name at the end. CI fails if any such test was skipped. A present but failing `node` is a test failure everywhere.
 
 Pass crate folder names to select which test suites run. The script then
