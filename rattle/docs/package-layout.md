@@ -21,7 +21,7 @@ The name of a file never changes, only the tag does. The sums on the release pag
 
 ## Inside a package
 
-Every archive has one folder at the top, named like the archive without its ending (`rattle-x86_64-linux`, ...). No other path comes first.
+Every archive but the proof kit for Windows has one folder at the top, named like the archive without its ending (`rattle-x86_64-linux`, ...). No other path comes first. The kit has `prove/`, `licenses-prove/` and `VERSION-prove` at its top, to unpack in the folder of the Windows package, and no `SHA256SUMS`.
 The archives keep which files are executable. There are no hard links, no absolute names and no `..`. The only symbolic links are in the Linux Rattle package:
 `std/NAME.rts -> NAME.rto`, for each of the seven crates, a relative link to the file beside it (in the Windows package each `NAME.rts` is a file of its own).
 
