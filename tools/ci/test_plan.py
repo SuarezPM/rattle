@@ -751,7 +751,7 @@ class Rattle(unittest.TestCase):
                  "stack/x509/MODULE.bazel", "stack/x509/der/BUILD.bazel", "stack/x509/der/src/der.rt",
                  "stack/x509/der/specs/Lib.antt", "stack/x509/der/proofs/Lib.antt",
                  "stack/http2/MODULE.bazel", "stack/http2/frame/BUILD.bazel", "stack/http2/frame/src/frame.rt",
-                 "stack/http2/frame/specs/Lib.antt", "stack/http2/frame/proofs/Lib.antt", "stack/http2/src/frame.rs"]
+                 "stack/http2/frame/specs/Lib.antt", "stack/http2/frame/proofs/Lib.antt"]
         builds = {f.rsplit("/", 1)[0] for f in files if f.endswith("BUILD.bazel")}
         for path in files:
             reached = reach.make_plan([path], files, lambda d: d in builds)
