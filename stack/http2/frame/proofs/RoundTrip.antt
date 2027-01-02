@@ -1,0 +1,180 @@
+-- Copyright 2026 Rattle Foundation contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- `read` undoes `bytes`: what `encode` writes, `decode` reads as the same frame, whatever follows it.
+
+from RattleGenerated.Prelude use ThisTarget
+mod RoundTrip ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian
+from Rattle.frame.crate.proofs.Bits use back-2, back-3, back-4
+from Rattle.frame.crate.proofs.Reading use whole
+from Rattle.frame.crate.proofs.Writing use up_to_it
+from Rattle.frame.specs use
+    AllAllowed, Fits, IsAllowed, IsPriorityOf, IsWellFormed, Read, bytes, check, code, flags, kind,
+    parameters, payload, priority_at, priority_bytes, read, read_parameters, read_payload, stream,
+    unpad, word
+from Rattle.frame.types use
+    Continuation, Data, Frame, GoAway, Headers, Ping, Priority, Priority-Type, PushPromise,
+    RstStream, Settings, Stream, Unknown, WindowUpdate
+from RattleGenerated.Prelude use Err, None, Ok, Some
+from native.Bool use eqb, ltb
+from native.List use drop, get_elem?, get_or, length, lengths, take
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+unpadded : (f : ℕ) (l : List ℕ) → bit_and f 8 ≡ 0 → unpad f l ≡ Ok l
+unpadded f [] e = rw e refl
+unpadded f (x ∷ l) e = rw e refl
+
+allowed : (id value : ℕ) → IsAllowed id value → check id value ≡ Ok tt
+allowed id value h = grind_qf (h.0, h.1, h.2)
+
+parameters-length : (ps : List (ℕ × ℕ)) → length (parameters ps) ≡ length ps * 6
+parameters-length [] = refl
+parameters-length (p ∷ ps) = omega (parameters-length ps)
+
+parameters-back : (ps : List (ℕ × ℕ))
+    → Fits (Settings false ps)
+    → AllAllowed ps
+    → read_parameters (length ps) (parameters ps) ≡ Ok ps
+parameters-back [] _ _ = refl
+parameters-back (p ∷ ps) fits rules =
+    rw (back-2 p.0 (fits 0 p refl).0, back-4 p.1 (fits 0 p refl).1,
+        allowed p.0 p.1 (rules 0 p refl), parameters-back ps (λ i. fits (suc i)) λ i. rules (suc i))
+      refl
+
+back-31 : (n : ℕ) → n < 2 ^ 31 → of_big_endian (big_endian 4 (n % 2 ^ 31)) % 2 ^ 31 ≡ n
+back-31 n small = omega
+
+-- A bit in front of 31 bits.
+top : Bool → ℕ
+top b = cond b (2 ^ 31) 0
+
+front : (n : ℕ) (b : Bool)
+    → n < 2 ^ 31
+    → let w = of_big_endian (big_endian 4 (n % 2 ^ 31 + cond b (2 ^ 31) 0)) in
+      (w % 2 ^ 31 ≡ n) × (ltb (2 ^ 31 - 1) w ≡ b)
+front n true small =
+    let w : of_big_endian (big_endian 4 (n % 2 ^ 31 + 2 ^ 31)) ≡ n + 2 ^ 31 = omega in
+    (omega w, grind_qf only (w, small))
+front n false small =
+    let w : of_big_endian (big_endian 4 (n % 2 ^ 31 + 0)) ≡ n = omega in
+    (omega (w, small), grind_qf only (w, small))
+
+priority-back : (p : Priority-Type) (block : List ℕ)
+    → p.depends_on < 2 ^ 31
+    → priority_at (priority_bytes p ++ block) ≡ p
+priority-back p block small =
+    let (low, high) = front p.depends_on p.exclusive small in
+    λ i. record { exclusive = high i; depends_on = low i; weight = p.weight }
+
+alive : (s : ℕ) → 0 < s → eqb s 0 ≡ false
+alive s h = grind_qf
+
+other : (a b : ℕ) → a ≢ b → eqb a b ≡ false
+other a b h = grind_qf
+
+five : (p : Priority-Type) (block : List ℕ) → ltb (length (priority_bytes p ++ block)) 5 ≡ false
+five p block = grind lengths
+
+at_least : (n k : ℕ) → k ≤ n → ltb n k ≡ false
+at_least n k h = grind_qf
+
+dependent : (s : ℕ) (p q : Priority-Type) (make : Priority-Type → Frame)
+    → q ≡ p
+    → p.depends_on ≢ s
+    → cond (eqb q.depends_on s) (Err (Stream s (code 1))) (Ok (make q)) ≡ Ok (make p)
+dependent s p q make e h =
+    ap (λ r. cond (eqb r.depends_on s) (Err (Stream s (code 1))) (Ok (make r))) e
+    ∙ ap (λ b. cond b (Err (Stream s (code 1))) (Ok (make p))) (other p.depends_on s h)
+
+-- The payload of each frame is read as that frame.
+payload-back : (f : Frame)
+    → IsWellFormed f
+    → Fits f
+    → read_payload (kind f) (flags f) (stream f) (payload f) ≡ Ok f
+payload-back (Data s true l) h _ = rw (alive s h.0, unpadded 1 l refl) refl
+payload-back (Data s false l) h _ = rw (alive s h.0, unpadded 0 l refl) refl
+payload-back (Headers s true true None block) h _ = rw (alive s h.0.0, unpadded 5 block refl) refl
+payload-back (Headers s true false None block) h _ = rw (alive s h.0.0, unpadded 1 block refl) refl
+payload-back (Headers s false true None block) h _ = rw (alive s h.0.0, unpadded 4 block refl) refl
+payload-back (Headers s false false None block) h _ = rw (alive s h.0.0, unpadded 0 block refl) refl
+payload-back (Headers s true true (Some p) block) h _ =
+    rw (alive s h.0.0, five p block)
+      (dependent s p _ (λ q. Headers s true true (Some q) block)
+        (priority-back p block (h.1 p refl).0) (h.1 p refl).1)
+payload-back (Headers s true false (Some p) block) h _ =
+    rw (alive s h.0.0, five p block)
+      (dependent s p _ (λ q. Headers s true false (Some q) block)
+        (priority-back p block (h.1 p refl).0) (h.1 p refl).1)
+payload-back (Headers s false true (Some p) block) h _ =
+    rw (alive s h.0.0, five p block)
+      (dependent s p _ (λ q. Headers s false true (Some q) block)
+        (priority-back p block (h.1 p refl).0) (h.1 p refl).1)
+payload-back (Headers s false false (Some p) block) h _ =
+    rw (alive s h.0.0, five p block)
+      (dependent s p _ (λ q. Headers s false false (Some q) block)
+        (priority-back p block (h.1 p refl).0) (h.1 p refl).1)
+payload-back (Priority s p) h _ =
+    rw (alive s h.0.0) (dependent s p _ (Priority s) (priority-back p [] h.1.0) h.1.1)
+payload-back (RstStream s error) h fits = rw (alive s h.0, back-4 error.field-0 fits) refl
+payload-back (Settings true ps) h _ = rw (h.0 refl) refl
+payload-back (Settings false ps) h fits =
+    let long = parameters-length ps in
+    let whole-ones : length (parameters ps) % 6 ≡ 0 = omega long in
+    let count : length (parameters ps) / 6 ≡ length ps = omega long in
+    rw (whole-ones, count, parameters-back ps fits h.1) refl
+payload-back (PushPromise s true promised block) h _ =
+    rw (alive s h.0.0, back-31 promised h.1.1, alive promised h.1.0,
+        at_least (suc (suc (suc (suc (length block))))) 4 omega)
+      refl
+payload-back (PushPromise s false promised block) h _ =
+    rw (alive s h.0.0, back-31 promised h.1.1, alive promised h.1.0,
+        at_least (suc (suc (suc (suc (length block))))) 4 omega)
+      refl
+payload-back (Ping true l) _ fits = rw fits refl
+payload-back (Ping false l) _ fits = rw fits refl
+payload-back (GoAway last error debug) h fits =
+    rw (back-31 last h, back-4 error.field-0 fits,
+        at_least (suc (suc (suc (suc (suc (suc (suc (suc (length debug))))))))) 8 omega)
+      refl
+payload-back (WindowUpdate s increment) h _ = rw (back-31 increment h.2, alive increment h.1) refl
+payload-back (Continuation s true block) h _ = rw (alive s h.0) refl
+payload-back (Continuation s false block) h _ = rw (alive s h.0) refl
+payload-back (Unknown k f s l) h _ =
+    rw (other k 0 (grind_qf only h.0), other k 1 (grind_qf only h.0), other k 2 (grind_qf only h.0),
+        other k 3 (grind_qf only h.0), other k 4 (grind_qf only h.0), other k 5 (grind_qf only h.0),
+        other k 6 (grind_qf only h.0), other k 7 (grind_qf only h.0), other k 8 (grind_qf only h.0),
+        other k 9 (grind_qf only h.0))
+      refl
+
+stream-small : (f : Frame) → IsWellFormed f → stream f < 2 ^ 31
+stream-small (Data _ _ _) h = h.1
+stream-small (Headers _ _ _ _ _) h = h.0.1
+stream-small (Priority _ _) h = h.0.1
+stream-small (RstStream _ _) h = h.1
+stream-small (Settings _ _) h = omega
+stream-small (PushPromise _ _ _ _) h = h.0.1
+stream-small (Ping _ _) h = omega
+stream-small (GoAway _ _ _) h = omega
+stream-small (WindowUpdate _ _) h = h.0
+stream-small (Continuation _ _ _) h = h.1
+stream-small (Unknown _ _ _ _) h = h.1
+
+-- What `encode` writes of a frame that meets the rules, `decode` reads as that frame, and takes just its octets.
+pub reads_what_is_written : (f : Frame) (rest : List ℕ) (most : ℕ)
+    → IsWellFormed f
+    → Fits f
+    → length (payload f) ≤ most
+    → length (payload f) < 2 ^ 24
+    → read (bytes f ++ rest) most ≡ Ok (Some (f, length (bytes f)))
+reads_what_is_written f rest most h fits room small =
+    let n = length (payload f) in
+    whole (bytes f ++ rest) (payload f) most n (kind f) (flags f) (stream f) (Ok f) (grind lengths)
+      (sym (back-3 n small)) room (grind lengths) refl refl
+      (sym (back-31 (stream f) (stream-small f h))) (sym (up_to_it (payload f) rest))
+      (payload-back f h fits)
+    ∙ ap (λ k. Ok (Some (f, k))) (grind lengths)

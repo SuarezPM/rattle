@@ -530,7 +530,7 @@ CONTROLS = [
      "    needs: select\n    runs-on: ubuntu-latest\n    timeout-minutes: ${{ matrix.limit }}\n    permissions:\n      contents: read\n    strategy:\n      fail-fast: false\n      max-parallel: 4\n      matrix: ${{ fromJSON(needs.select.outputs.tests) }}",
      "test_lanes", "test_the_shards_of_the_night_run_whenever_their_targets_were_selected"),
     # Only files under the top-level proofs/ of a stack workspace are left out.
-    (CI + "plan.py", 'LEFT_OUT = re.compile(r"^(antt/|x86-model/|stack/(http|crypto|x509)/)")', 'LEFT_OUT = re.compile(r"^(antt/|x86-model/|stack/[^/]+/proofs/)")',
+    (CI + "plan.py", 'LEFT_OUT = re.compile(r"^(antt/|x86-model/|stack/(http|http2|crypto|x509)/)")', 'LEFT_OUT = re.compile(r"^(antt/|x86-model/|stack/[^/]+/proofs/)")',
      "test_plan", ("test_every_file_of_a_stack_workspace_that_reach_py_says_reaches_a_proof_is_named_as_left_out",
                    "test_a_change_that_reaches_every_proof_but_selects_no_job_says_so")),
     # The night takes every slot of the plan.

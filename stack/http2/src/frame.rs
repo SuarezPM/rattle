@@ -7,7 +7,11 @@
 //! the order of frames on a connection; those belong to the connection layer.
 //! Frames of an unknown type come back as `Frame::Unknown` so the caller can
 //! ignore them, as section 4.1 requires.
+//!
+//! The text between the marks is that of `frame/src/frame.rt` without its contracts, and that one is proved: `decode`
+//! ends without a panic for any bytes, and reads what `encode` writes. The README says what the proof covers.
 
+// BEGIN frame/src/frame.rt, without its clauses. The test `proved::text_is_that_of_frame_rt` checks it.
 /// The connection preface a client sends first (RFC 9113 section 3.4).
 pub const PREFACE: &[u8; 24] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
 
@@ -323,9 +327,7 @@ pub fn check_setting(id: u16, value: u32) -> Result<(), FrameError> {
     match id {
         setting::ENABLE_PUSH if value > 1 => Err(protocol()),
         setting::INITIAL_WINDOW_SIZE if value > MAX_WINDOW => Err(connection(ErrorCode::FLOW_CONTROL_ERROR)),
-        setting::MAX_FRAME_SIZE if !(DEFAULT_MAX_FRAME_SIZE..=LARGEST_MAX_FRAME_SIZE).contains(&value) => {
-            Err(protocol())
-        }
+        setting::MAX_FRAME_SIZE if value < DEFAULT_MAX_FRAME_SIZE || value > LARGEST_MAX_FRAME_SIZE => Err(protocol()),
         _ => Ok(()),
     }
 }
@@ -416,3 +418,7 @@ fn push_priority(p: &Priority, out: &mut Vec<u8>) {
     out.extend_from_slice(&word.to_be_bytes());
     out.push(p.weight);
 }
+// END frame/src/frame.rt
+
+#[cfg(test)]
+mod proved;

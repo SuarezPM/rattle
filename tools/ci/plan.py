@@ -77,7 +77,7 @@ ANTT_SPEC_CHECKS = re.compile(r"^rattle/benchmarks/everyday/spec-checks/(?!.*\.m
 # Paths that reach proofs (tools/proofs/reach.py: antt builds the checker that every proof runs, the models are read by a
 # repository rule, and every file of a stack workspace belongs to one of its Bazel packages, whose proofs are then reached)
 # and for which no Bazel job is selected: said in `not_run`. test_plan.py compares this with reach.py on the files of the tree.
-LEFT_OUT = re.compile(r"^(antt/|x86-model/|stack/(http|crypto|x509)/)")
+LEFT_OUT = re.compile(r"^(antt/|x86-model/|stack/(http|http2|crypto|x509)/)")
 RATTLE_DOCS = re.compile(r"^rattle/(docs/|[^/]*\.md$|LICENSE|NOTICE)")
 # What the compiler's executable is made of is decided by compiler.is_input (the same rule stamps main's compiler): a change
 # to it needs a compiler built from the change (job `rattle-compiler`, 35 to 48 minutes on a runner, beside the shards),

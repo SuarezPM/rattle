@@ -1,0 +1,31 @@
+-- Copyright 2026 Rattle Foundation contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌%◌, ◌/◌
+from Rattle.frame.crate.given use encode-given, parse-given
+from Rattle.frame.specs use parameters, read_parameters, then
+from RattleGenerated.Prelude use Ok
+from native.List use length
+from std.List use ◌++◌
+from std.Path use ◌≡◌
+
+-- The parameters that are read, and those that are left in the payload, are those of the whole payload.
+abbrev pub parse {𝓁} : parse-given {𝓁, _}
+parse = record {
+  loop-chunk = λ now.
+      (now.chunk-iterator.chunks.size ≡ 6)
+      × (length now.chunk-iterator.chunks.rest % 6 ≡ 0)
+      × (read_parameters (length now.payload.now / 6) now.payload.now
+          ≡ then
+              (read_parameters (length now.chunk-iterator.chunks.rest / 6)
+                now.chunk-iterator.chunks.rest)
+              λ rest. Ok (now.params ++ rest));
+}
+
+abbrev pub encode {𝓁} : encode-given {𝓁, _}
+encode = record {
+  loop-id = λ now.
+      now.out.old ++ parameters now.id-iterator ≡ now.out-initial.old ++ parameters now.params.now;
+}

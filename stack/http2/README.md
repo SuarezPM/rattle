@@ -29,6 +29,36 @@ assert_eq!(decoder.decode(&block).unwrap(), vec![header]);
 |---|---|
 | `frame` | Reads and writes all ten frame types (RFC 9113 section 6). `decode` waits for a whole frame, refuses one longer than the advertised SETTINGS_MAX_FRAME_SIZE before its payload arrives, strips padding and ignores the reserved bit. Each wrong stream, wrong size, bad padding, zero window increment and out-of-range setting comes back as a connection or stream error with its RFC 9113 error code. Unknown types are kept so the caller can ignore them |
 
+## Proof of the frames
+
+A program that Rattle builds ends at a panic, and a server with it ([why](../server/README.md)). So the first code that
+reads a client's bytes must not have one. `frame::decode` and `frame::encode` are proved, in
+[`frame/src/frame.rt`](frame/src/frame.rt). Start with [`frame/specs/Lib.antt`](frame/specs/Lib.antt), beside RFC 9113,
+sections 4.1 and 6: `bytes` says which octets a frame is, `IsWellFormed` which rules it has to meet, and `read` what a
+reader makes of any octets, each error included.
+
+- **`decode(input, most)`** ends without a panic or an overflow for every `input` and every limit, and its result is
+  `read input most`.
+- **`encode(frame, out)`** ends without a panic too. It appends `bytes frame` to `out` and changes nothing else.
+- **What is written is read.** [`reads_what_is_written`](frame/proofs/RoundTrip.antt): for a frame that meets the rules,
+  with a payload within the limit and below 2^24 octets, `read` gives that frame for its `bytes`, whatever follows them,
+  and takes just those.
+- **What is accepted meets the rules.** [`accepted`](frame/proofs/Accepted.antt): if `read` gives a frame, it is well
+  formed, and the octets that it takes are at least 9 and no more than there are.
+
+What the proof doesn't say:
+
+- **Nothing about the rest of `http2`**, which also reads what a client sent: `hpack`, `stream` and `conn` are tested, and
+  may panic.
+- **That `read` is what RFC 9113 says** can only be read, and that includes which error each bad frame gets.
+- **Padding.** `encode` writes none, so `reads_what_is_written` is about frames without it. What `decode` makes of a
+  padded frame is in `read`.
+- **Memory.** `decode` copies the payload. A program that runs out of memory or stack stops, with or without a proof.
+- **The proof is about the `.rt` file.** rustc builds `src/frame.rs`, whose text the test
+  `frame::proved::text_is_that_of_frame_rt` keeps the same but for the contracts. Change both together.
+
+`cd stack/http2 && bazel build //frame` checks the proof.
+
 ## Current scope: streams
 
 | Module | What it does |

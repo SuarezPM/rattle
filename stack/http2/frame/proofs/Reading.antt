@@ -1,0 +1,153 @@
+-- Copyright 2026 Rattle Foundation contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- `decode` and `parse` give what `read` and `read_payload` of the specification give.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Reading ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from Rattle.core.specs.Numbers.Bits use of_big_endian
+from Rattle.frame.crate.needs use
+    decode-returns-goal, decode-returns-in_err-frame-goal, parse-loop-chunk-init-goal,
+    parse-loop-chunk-preserved-goal, parse-returns-in_err-check_setting-goal
+from Rattle.frame.crate.proofs.Bits use mask-31
+from Rattle.frame.specs use Read, check, read, read_parameters, read_payload, size, then, word
+from Rattle.frame.types use Frame
+from RattleGenerated.Prelude use Err, Ok, Some
+from native.Bool use ltb
+from native.List use drop, drop-take, elements, get_or, length, lengths, take, take-length
+from std.Bool use false
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- A whole frame is there: `read` is what `read_payload` makes of its octets.
+pub whole : (input payload : List ℕ) (most n k f s : ℕ) (r : Read Frame)
+    → 9 ≤ length input
+    → n ≡ size input
+    → n ≤ most
+    → 9 + n ≤ length input
+    → k ≡ get_or input 3 0
+    → f ≡ get_or input 4 0
+    → s ≡ word input 5 % 2 ^ 31
+    → payload ≡ take n (drop 9 input)
+    → read_payload k f s payload ≡ r
+    → read input most ≡ then r λ frame. Ok (Some (frame, 9 + n))
+whole input payload most n k f s r long n-is small there k-is f-is s-is payload-is is =
+    let a : ltb (length input) 9 ≡ false = grind_qf in
+    let b : ltb most (size input) ≡ false = grind_qf in
+    let c : ltb (length input) (9 + size input) ≡ false = grind_qf in
+    let d : read_payload (get_or input 3 0) (get_or input 4 0) (word input 5 % 2 ^ 31)
+          (take (size input) (drop 9 input))
+        ≡ r =
+      rw (← n-is, ← k-is, ← f-is, ← s-is, ← payload-is) is in
+    rw (a, b, c, d, ← n-is) refl
+
+cut : (i n end : ℕ) (l : List ℕ) → end ≡ i + n → drop i (take end l) ≡ take n (drop i l)
+cut i n end l e = drop-take i end l ∙ ap (λ k. take k (drop i l)) (omega e)
+
+one_more : (l chunk : List ℕ) (id v : ℕ)
+    → 6 ≤ length l
+    → chunk ≡ take 6 l
+    → id ≡ of_big_endian [ get_or chunk 0 0, get_or chunk 1 0 ]
+    → v ≡ word chunk 2
+    → read_parameters (length l / 6) l
+      ≡ then
+          (check id v)
+          λ _. then (read_parameters (length (drop 6 l) / 6) (drop 6 l)) λ rest. Ok ((id, v) ∷ rest)
+one_more l chunk id v long chunk-is id-is v-is =
+    let count : length l / 6 ≡ suc (length (drop 6 l) / 6) = grind lengths in
+    let first : of_big_endian [ get_or l 0 0, get_or l 1 0 ] ≡ id = grind elements in
+    let second : word l 2 ≡ v = grind elements in rw (count, first, second) refl
+
+grow : (r : Read (List (ℕ × ℕ))) (before : List (ℕ × ℕ)) (p : ℕ × ℕ)
+    → then (then r λ rest. Ok (p ∷ rest)) (λ rest. Ok (before ++ rest))
+      ≡ then r λ rest. Ok ((before ++ [ p ]) ++ rest)
+grow (Ok rest) before p = ap Ok (sym (append_assoc before [ p ] rest))
+grow (Err e) before p = refl
+
+nothing_yet : (r : Read (List (ℕ × ℕ))) → r ≡ then r λ rest. Ok ([] ++ rest)
+nothing_yet (Ok rest) = refl
+nothing_yet (Err e) = refl
+
+pub decode-returns {𝓁} : decode-returns-goal {𝓁}
+decode-returns known = sym (
+    whole known.args.input.now known.checked_subslice-payload.result.now known.args.max_frame_size
+      known.from_be_bytes-length.result known.element-input-4.value known.element-input-5.value
+      known.stream.result known.parse-frame.result grind_qf (grind with_elements) grind_qf grind_qf
+      (grind with_elements) (grind with_elements) (grind (with_elements, mask-31))
+      (known.checked_subslice-payload.ensures.picks
+        ∙ cut 9 known.from_be_bytes-length.result known.end.result known.args.input.now
+            known.end.is)
+      (sym known.parse-frame.ensures.value)
+    ∙ ap (λ r. then r λ frame. Ok (Some (frame, 9 + known.from_be_bytes-length.result)))
+        known.in_ok-frame.is
+    ∙ ap (λ n. Ok (Some (known.in_ok-frame.field-0, n))) (sym known.end.is))
+
+pub decode-returns-in_err-frame {𝓁} : decode-returns-in_err-frame-goal {𝓁}
+decode-returns-in_err-frame known = sym (
+    whole known.args.input.now known.checked_subslice-payload.result.now known.args.max_frame_size
+      known.from_be_bytes-length.result known.element-input-4.value known.element-input-5.value
+      known.stream.result known.parse-frame.result grind_qf (grind with_elements) grind_qf grind_qf
+      (grind with_elements) (grind with_elements) (grind (with_elements, mask-31))
+      (known.checked_subslice-payload.ensures.picks
+        ∙ cut 9 known.from_be_bytes-length.result known.end.result known.args.input.now
+            known.end.is)
+      (sym known.parse-frame.ensures.value)
+    ∙ ap (λ r. then r λ frame. Ok (Some (frame, 9 + known.from_be_bytes-length.result)))
+        known.in_err-frame.is)
+
+pub parse-loop-chunk-init {𝓁} : parse-loop-chunk-init-goal {𝓁}
+parse-loop-chunk-init known =
+    let it = known.chunks_exact.result.chunks in
+    let all : it.rest ≡ known.args.payload.now = grind (lengths, take-length) in
+    let none : known.with_capacity-params.result ≡ [] = known.with_capacity-params.ensures.value in
+    (grind_qf, grind_qf,
+      rw (all, none)
+        (nothing_yet (read_parameters (length known.args.payload.now / 6) known.args.payload.now)))
+
+pub parse-returns-in_err-check_setting {𝓁} : parse-returns-in_err-check_setting-goal {𝓁}
+parse-returns-in_err-check_setting known =
+    let rest = known.loop-chunk.chunk-iterator.chunks.rest in
+    let step =
+      one_more rest known.in-Some.field-0.now known.from_be_bytes-id.result
+        known.u32_at-value.result grind grind (grind with_elements) grind_qf in
+    let wrong : check known.from_be_bytes-id.result known.u32_at-value.result
+        ≡ Err known.in_err-check_setting.field-0 =
+      sym known.check_setting.ensures.value ∙ known.in_err-check_setting.is in
+    let left : read_parameters (length rest / 6) rest ≡ Err known.in_err-check_setting.field-0 =
+      step
+      ∙ ap
+          (λ c. then c λ _.
+            then (read_parameters (length (drop 6 rest) / 6) (drop 6 rest))
+              λ more. Ok ((known.from_be_bytes-id.result, known.u32_at-value.result) ∷ more))
+          wrong in
+    let every : read_parameters (length known.args.payload.now / 6) known.args.payload.now
+        ≡ Err known.in_err-check_setting.field-0 =
+      known.loop-chunk.invariant.2
+      ∙ ap (λ r. then r λ more. Ok (known.loop-chunk.params ++ more)) left in
+    grind_qf
+
+pub parse-loop-chunk-preserved {𝓁} : parse-loop-chunk-preserved-goal {𝓁}
+parse-loop-chunk-preserved known =
+    let rest = known.loop-chunk.chunk-iterator.chunks.rest in
+    let step =
+      one_more rest known.in-Some.field-0.now known.from_be_bytes-id.result
+        known.u32_at-value.result grind grind (grind with_elements) grind_qf in
+    let after = known.borrow-next.new.chunks.rest in
+    let moved : after ≡ drop 6 rest = grind in
+    let right : check known.from_be_bytes-id.result known.u32_at-value.result
+        ≡ Ok known.in_ok-check_setting.field-0 =
+      sym known.check_setting.ensures.value ∙ known.in_ok-check_setting.is in
+    let p : ℕ × ℕ = (known.from_be_bytes-id.result, known.u32_at-value.result) in
+    (grind, grind lengths,
+      known.loop-chunk.invariant.2
+        ∙ ap (λ r. then r λ more. Ok (known.loop-chunk.params ++ more))
+            (step
+              ∙ ap
+                  (λ c. then c λ _.
+                    then (read_parameters (length (drop 6 rest) / 6) (drop 6 rest))
+                      λ more. Ok (p ∷ more))
+                  right)
+        ∙ grow (read_parameters (length (drop 6 rest) / 6) (drop 6 rest)) known.loop-chunk.params p
+        ∙ rw (moved, known.push.ensures.value) refl)

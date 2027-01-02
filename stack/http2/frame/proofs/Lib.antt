@@ -1,0 +1,18 @@
+-- Copyright 2026 Rattle Foundation contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Bits
+pub mod Reading
+pub mod Writing
+pub mod RoundTrip
+pub mod Accepted
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_appends
+from Rattle.frame.crate.proofs.Bits use join-top, mask-31, top-bit
+from native.List use elements
+from std.List use append-nil, append_assoc
+
+pub ruleset default_tactic = (auto, with_elements, elements, mask-31, top-bit, join-top,
+    equal_appends, append_assoc, append-nil)

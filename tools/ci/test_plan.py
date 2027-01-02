@@ -749,7 +749,9 @@ class Rattle(unittest.TestCase):
                  "stack/http/MODULE.bazel", "stack/http/framing/BUILD.bazel", "stack/http/framing/proofs/Framing.antt",
                  "stack/http/proofs/Lib.antt", "stack/http/BUILD.bazel", "stack/cloud/Containerfile",
                  "stack/x509/MODULE.bazel", "stack/x509/der/BUILD.bazel", "stack/x509/der/src/der.rt",
-                 "stack/x509/der/specs/Lib.antt", "stack/x509/der/proofs/Lib.antt"]
+                 "stack/x509/der/specs/Lib.antt", "stack/x509/der/proofs/Lib.antt",
+                 "stack/http2/MODULE.bazel", "stack/http2/frame/BUILD.bazel", "stack/http2/frame/src/frame.rt",
+                 "stack/http2/frame/specs/Lib.antt", "stack/http2/frame/proofs/Lib.antt", "stack/http2/src/frame.rs"]
         builds = {f.rsplit("/", 1)[0] for f in files if f.endswith("BUILD.bazel")}
         for path in files:
             reached = reach.make_plan([path], files, lambda d: d in builds)
@@ -760,7 +762,7 @@ class Rattle(unittest.TestCase):
     def test_a_change_that_reaches_every_proof_but_selects_no_job_says_so(self):
         for path in ("antt/crates/core/src/lib.rs", "x86-model/x86/Main.lean", "stack/http/proofs/Lib.antt",
                      "stack/crypto/aead/src/aead.rt", "stack/crypto/aead/proofs/Ct.antt", "stack/http/framing/proofs/Framing.antt",
-                     "stack/x509/der/src/der.rt"):
+                     "stack/x509/der/src/der.rt", "stack/http2/frame/src/frame.rt"):
             self.assertTrue(any("left to the nightly run" in t for t in plan([path])["not_run"]), path)
         self.assertEqual([t for t in plan(["antt/README.md"])["not_run"] if "nightly" in t], [])
         self.assertEqual([t for t in plan(["rattle/library/core/a.rt"])["not_run"] if "nightly" in t], [])

@@ -27,7 +27,7 @@ fetched (`fetch-depth: 0` or the two shas) and `persist-credentials: false`. The
 
 ## What it does
 
-1. **Reach** (`reach.py`, no Bazel): the changed paths go to a workspace (`rattle/`, `stack/http`, `stack/crypto`, `stack/x509`: every folder
+1. **Reach** (`reach.py`, no Bazel): the changed paths go to a workspace (`rattle/`, `stack/http`, `stack/http2`, `stack/crypto`, `stack/x509`: every folder
    with a `MODULE.bazel`) and to the nearest Bazel package. A stack workspace uses `@rattle`, so a change under `rattle/` reaches it
    too. `antt/`, `x86-model/`, `rattle/bazel/`, `*.bzl`, `rattle/third_party/`, `rattle/bootstrap*` and the module and `.bazelrc`
    files select everything of the workspace(s) they feed. A path that is no input of any proof (docs, `tools/`, `.github/`, a

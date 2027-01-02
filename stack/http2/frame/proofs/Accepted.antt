@@ -1,0 +1,219 @@
+-- Copyright 2026 Rattle Foundation contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- A frame that `read` gives meets the rules of section 6, and its octets are all in the input.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Accepted ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Numbers.Bits use of_big_endian
+from Rattle.frame.specs use
+    AllAllowed, IsAllowed, IsPriorityOf, IsStream, IsWellFormed, Read, check, code, frame_size, on,
+    on_connection, on_stream, priority_at, protocol, read, read_headers, read_parameters,
+    read_payload, read_priority, read_promise, read_settings, read_window, size, then, unpad, word
+from Rattle.frame.types use
+    Continuation, Data, Frame, FrameError, GoAway, Headers, Ping, Priority, Priority-Type,
+    PushPromise, RstStream, Settings, Stream, Unknown, WindowUpdate
+from RattleGenerated.Prelude use Err, None, Ok, Option, Some, ⊤
+from native.Bool use eqb, ltb
+from native.List use drop, get_elem?, get_or, length, take
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+refused : {A : Type 0} (b : Bool) (e : FrameError) (r : Read A) (a : A)
+    → cond b (Err e) r ≡ Ok a
+    → (b ≡ false) × (r ≡ Ok a)
+refused true e r a h = absurd (cc h)
+refused false e r a h = (refl, h)
+
+passed : {A : Type 0} (b : Bool) (e : FrameError) (r : Read A) (a : A)
+    → cond b r (Err e) ≡ Ok a
+    → (b ≡ true) × (r ≡ Ok a)
+passed true e r a h = (refl, h)
+passed false e r a h = absurd (cc h)
+
+first : {A B : Type 0} (r : Read A) (go : A → Read B) (b : B)
+    → then r go ≡ Ok b
+    → (a : A) × (r ≡ Ok a) × (go a ≡ Ok b)
+first (Ok a) go b h = (a, refl, h)
+first (Err e) go b h = absurd (cc h)
+
+choose : {A : Type 0} (b : Bool) (x y : Read A) (a : A)
+    → cond b x y ≡ Ok a
+    → ((b ≡ true) × (x ≡ Ok a)) ⊎ ((b ≡ false) × (y ≡ Ok a))
+choose true x y a h = inl (refl, h)
+choose false x y a h = inr (refl, h)
+
+the_same : {A : Type 0} {a b : A} (made : Read A) → made ≡ Ok a → made ≡ Ok b → a ≡ b
+the_same made p q = cc (p, q)
+
+-- A rule that holds of the frame that was made holds of the one that came out.
+given : (f g : Frame) (r : Read Frame) → r ≡ Ok f → r ≡ Ok g → IsWellFormed f → IsWellFormed g
+given f g r a b p = subst IsWellFormed (the_same r a b) p
+
+is_allowed : (id value : ℕ) (t : ⊤) → check id value ≡ Ok t → IsAllowed id value
+is_allowed id value t h =
+    let (a, more) = refused (eqb id 2 && ltb 1 value) _ _ t h in
+    let (b, rest) = refused (eqb id 4 && ltb (2 ^ 31 - 1) value) _ _ t more in
+    let (c, _) = refused (eqb id 5 && (ltb value (2 ^ 14) || ltb (2 ^ 24 - 1) value)) _ _ t rest in
+    (λ e. grind_qf only (a, e), λ e. grind_qf only (b, e),
+      λ e. (grind_qf only (c, e), grind_qf only (c, e)))
+
+the_entry : {A : Type 0} (q p : A) → Some q ≡ Some p → q ≡ p
+the_entry q p e = cc e
+
+with_one_more :
+    (q : ℕ × ℕ) (rest : List (ℕ × ℕ)) → IsAllowed q.0 q.1 → AllAllowed rest → AllAllowed (q ∷ rest)
+with_one_more q rest a all zero p at =
+    subst {A = ℕ × ℕ} (λ p. IsAllowed p.0 p.1) (the_entry q p at) a
+with_one_more q rest a all (suc i) p at = all i p at
+
+all_allowed : (n : ℕ) (l : List ℕ) (ps : List (ℕ × ℕ)) → read_parameters n l ≡ Ok ps → AllAllowed ps
+all_allowed zero l ps h = subst AllAllowed (the_same (Ok []) refl h) λ i p at. absurd (cc at)
+all_allowed (suc n) l ps h =
+    let id = of_big_endian [ get_or l 0 0, get_or l 1 0 ] in
+    let (t, ok, more) = first (check id (word l 2)) _ ps h in
+    let (rest, read-rest, made) = first (read_parameters n (drop 6 l)) _ ps more in
+    subst AllAllowed (the_same (Ok ((id, word l 2) ∷ rest)) refl made) (
+      with_one_more (id, word l 2) rest (is_allowed id (word l 2) t ok)
+        (all_allowed n (drop 6 l) rest read-rest))
+
+apart : (a b : ℕ) → eqb a b ≡ false → a ≢ b
+apart a b h e = grind_qf
+
+headers :
+    (f s : ℕ) (l : List ℕ) (g : Frame) → IsStream s → read_headers f s l ≡ Ok g → IsWellFormed g
+headers f s l g in_stream h = elim (choose (on f 32) _ _ g h) [
+  | inl (_, h) ↦
+      let (_, h) = refused (ltb (length l) 5) _ _ g h in
+      let (other, h) = refused (eqb (priority_at l).depends_on s) _ _ g h in
+      given _ g _ refl h (in_stream,
+        λ p e.
+          subst (IsPriorityOf s) (the_entry (priority_at l) p e)
+            (omega, apart (priority_at l).depends_on s other))
+  | inr (_, h) ↦ given _ g _ refl h (in_stream, λ p e. absurd (cc e))
+]
+
+settings : (f : ℕ) (l : List ℕ) (g : Frame) → read_settings f l ≡ Ok g → IsWellFormed g
+settings f l g h =
+    let (empty, h) = refused (on f 1 && not (eqb (length l) 0)) _ _ g h in
+    let (_, h) = passed (eqb (length l % 6) 0) _ _ g h in
+    let (ps, read-ps, h) = first (read_parameters (length l / 6) l) _ g h in
+    given _ g _ refl h (λ ack. none ps ack empty read-ps, all_allowed (length l / 6) l ps read-ps)
+  where
+    none : (ps : List (ℕ × ℕ))
+        → on f 1 ≡ true
+        → (on f 1 && not (eqb (length l) 0)) ≡ false
+        → read_parameters (length l / 6) l ≡ Ok ps
+        → ps ≡ []
+    none ps ack empty read-ps =
+        let zero-long : length l ≡ 0 = grind_qf only (ack, empty) in
+        let count : length l / 6 ≡ 0 = omega zero-long in
+        the_same (read_parameters (length l / 6) l) read-ps (ap (λ n. read_parameters n l) count)
+
+promise :
+    (f s : ℕ) (l : List ℕ) (g : Frame) → IsStream s → read_promise f s l ≡ Ok g → IsWellFormed g
+promise f s l g in_stream h =
+    let (_, h) = refused (ltb (length l) 4) _ _ g h in
+    let (some, h) = refused (eqb (word l 0 % 2 ^ 31) 0) _ _ g h in
+    given _ g _ refl h (in_stream, (grind_qf only some, omega))
+
+about_stream : (s : ℕ) (r : Read Frame) (g : Frame)
+    → s < 2 ^ 31
+    → on_stream s r ≡ Ok g
+    → IsStream s × (r ≡ Ok g)
+about_stream s r g small h =
+    let (some, h) = refused (eqb s 0) _ _ g h in ((grind_qf only some, small), h)
+
+-- The rules hold of each frame that is read from a payload.
+pub payload_accepted :
+    (k f s : ℕ) (l : List ℕ) (g : Frame) → s < 2 ^ 31 → read_payload k f s l ≡ Ok g → IsWellFormed g
+payload_accepted k f s l g small h = elim (choose (eqb k 0) _ _ g h) [
+  | inl (_, h) ↦
+      let (in_stream, h) = about_stream s _ g small h in
+      let (body, _, h) = first (unpad f l) _ g h in given _ g _ refl h in_stream
+  | inr (k0, h) ↦ elim (choose (eqb k 1) _ _ g h) [
+    | inl (_, h) ↦
+        let (in_stream, h) = about_stream s _ g small h in
+        let (body, _, h) = first (unpad f l) _ g h in headers f s body g in_stream h
+    | inr (k1, h) ↦ elim (choose (eqb k 2) _ _ g h) [
+      | inl (_, h) ↦
+          let (in_stream, h) = about_stream s _ g small h in
+          let (_, h) = passed (eqb (length l) 5) _ _ g h in
+          let (other, h) = refused (eqb (priority_at l).depends_on s) _ _ g h in
+          given _ g _ refl h (in_stream, (omega, apart (priority_at l).depends_on s other))
+      | inr (k2, h) ↦ elim (choose (eqb k 3) _ _ g h) [
+        | inl (_, h) ↦
+            let (in_stream, h) = about_stream s _ g small h in
+            let (_, h) = passed (eqb (length l) 4) _ _ g h in given _ g _ refl h in_stream
+        | inr (k3, h) ↦ elim (choose (eqb k 4) _ _ g h) [
+          | inl (_, h) ↦ let (_, h) = passed (eqb s 0) _ _ g h in settings f l g h
+          | inr (k4, h) ↦ elim (choose (eqb k 5) _ _ g h) [
+            | inl (_, h) ↦
+                let (in_stream, h) = about_stream s _ g small h in
+                let (body, _, h) = first (unpad f l) _ g h in promise f s body g in_stream h
+            | inr (k5, h) ↦ elim (choose (eqb k 6) _ _ g h) [
+              | inl (_, h) ↦
+                  let (_, h) = passed (eqb s 0) _ _ g h in
+                  let (_, h) = passed (eqb (length l) 8) _ _ g h in given _ g _ refl h tt
+              | inr (k6, h) ↦ elim (choose (eqb k 7) _ _ g h) [
+                | inl (_, h) ↦
+                    let (_, h) = passed (eqb s 0) _ _ g h in
+                    let (_, h) = refused (ltb (length l) 8) _ _ g h in given _ g _ refl h omega
+                | inr (k7, h) ↦ elim (choose (eqb k 8) _ _ g h) [
+                  | inl (_, h) ↦
+                      let (_, h) = passed (eqb (length l) 4) _ _ g h in
+                      elim (choose (eqb (word l 0 % 2 ^ 31) 0) _ _ g h) [
+                        | inl (_, h) ↦ elim (choose (eqb s 0) _ _ g h) [
+                          | inl (_, h) ↦ absurd (cc h)
+                          | inr (_, h) ↦ absurd (cc h)
+                        ]
+                        | inr (some, h) ↦ given _ g _ refl h (small, grind_qf only some, omega)
+                      ]
+                  | inr (k8, h) ↦ elim (choose (eqb k 9) _ _ g h) [
+                    | inl (_, h) ↦
+                        let (in_stream, h) = about_stream s _ g small h in
+                        given _ g _ refl h in_stream
+                    | inr (k9, h) ↦
+                        given _ g _ refl h
+                          (grind_qf only (k0, k1, k2, k3, k4, k5, k6, k7, k8, k9), small)
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+]
+
+-- What `decode` accepts meets the rules, and it takes the octets of one frame, all of them from the input.
+pub accepted : (input : List ℕ) (most : ℕ) (f : Frame) (used : ℕ)
+    → read input most ≡ Ok (Some (f, used))
+    → IsWellFormed f × (9 ≤ used) × (used ≤ length input) × (used ≤ 9 + most)
+accepted input most f used h = elim (choose (ltb (length input) 9) _ _ _ h) [
+  | inl (_, h) ↦ absurd (cc h)
+  | inr (_, h) ↦
+      let (room, h) = refused (ltb most (size input)) _ _ _ h in
+      elim (choose (ltb (length input) (9 + size input)) _ _ _ h) [
+        | inl (_, h) ↦ absurd (cc h)
+        | inr (there, h) ↦
+            let from =
+              read_payload (get_or input 3 0) (get_or input 4 0) (word input 5 % 2 ^ 31)
+                (take (size input) (drop 9 input)) in
+            let (g, made, h) = first from (λ g. Ok (Some (g, 9 + size input))) (Some (f, used)) h in
+            let pair : ◌≡◌ {A = Frame × ℕ} (g, 9 + size input) (f, used) = cc h in
+            let n : 9 + size input ≡ used = ap (λ p. p.1) pair in
+            let t : 9 + size input ≤ length input = grind_qf only there in
+            let r : size input ≤ most = grind_qf only room in
+            let s = word input 5 % 2 ^ 31 in
+            let small : s < 2 ^ 31 = omega in
+            let rules =
+              payload_accepted (get_or input 3 0) (get_or input 4 0) s
+                (take (size input) (drop 9 input)) g small made in
+            (subst IsWellFormed (ap (λ p. p.0) pair) rules, omega n, omega (n, t), omega (n, r))
+      ]
+]

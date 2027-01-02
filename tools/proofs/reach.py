@@ -3,7 +3,7 @@
 """Which proof targets a change can reach: the part of tools/proofs that needs no Bazel and no container.
 
 A *workspace* is a folder with a MODULE.bazel: `rattle/` and the folders of `stack/` that prove something
-(`stack/http`, `stack/crypto`, `stack/x509`). A stack workspace uses `@rattle` (the folder `rattle/`), so a change under
+(`stack/http`, `stack/http2`, `stack/crypto`, `stack/x509`). A stack workspace uses `@rattle` (the folder `rattle/`), so a change under
 `rattle/` can reach it too. For a changed path this module says which workspace and Bazel package it is in,
 or why it is no input of any proof. Bazel itself (in the container) then turns packages into targets with
 `rdeps`. A path that cannot be placed widens the plan, never narrows it.

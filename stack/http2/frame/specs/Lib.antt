@@ -1,0 +1,277 @@
+-- Copyright 2026 Rattle Foundation contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The frames of HTTP/2 (RFC 9113 sections 4 and 6): the bytes of each, and the rules that it has to meet.
+
+from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian
+from Rattle.frame.types use
+    Connection, Continuation, Data, ErrorCode, Frame, FrameError, GoAway, Headers, Ping, Priority,
+    Priority-Type, PushPromise, RstStream, Settings, Stream, Unknown, WindowUpdate
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ⊤
+from RattleOwnership.References use RefValue
+from native.Bool use eqb, ltb
+from native.List use drop, get_elem?, get_or, length, take
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌
+
+-- ---- The bytes
+
+-- The five octets of section 5.3.2: a bit, 31 bits and the weight.
+abbrev pub priority_bytes : Priority-Type → List ℕ
+priority_bytes p =
+    big_endian 4 (p.depends_on % 2 ^ 31 + cond p.exclusive (2 ^ 31) 0) ++ [ p.weight ]
+
+abbrev pub priority_or_none : Option Priority-Type → List ℕ
+priority_or_none None = []
+priority_or_none (Some p) = priority_bytes p
+
+-- Each parameter of section 6.5.1: 16 bits and 32 bits.
+abbrev pub parameters : List (ℕ × ℕ) → List ℕ
+parameters [] = []
+parameters (p ∷ rest) = (big_endian 2 p.0 ++ big_endian 4 p.1) ++ parameters rest
+
+abbrev pub payload : Frame → List ℕ
+payload (Data _ _ content) = content
+payload (Headers _ _ _ priority block) = priority_or_none priority ++ block
+payload (Priority _ priority) = priority_bytes priority
+payload (RstStream _ code) = big_endian 4 code.field-0
+payload (Settings _ params) = parameters params
+payload (PushPromise _ _ promised block) = big_endian 4 (promised % 2 ^ 31) ++ block
+payload (Ping _ opaque) = opaque
+payload (GoAway last code debug) =
+    big_endian 4 (last % 2 ^ 31) ++ big_endian 4 code.field-0 ++ debug
+payload (WindowUpdate _ increment) = big_endian 4 (increment % 2 ^ 31)
+payload (Continuation _ _ block) = block
+payload (Unknown _ _ _ bytes) = bytes
+
+-- The type octet of section 6, and the flags that are written: END_STREAM or ACK 1, END_HEADERS 4, PRIORITY 32.
+abbrev pub kind : Frame → ℕ
+kind (Data _ _ _) = 0
+kind (Headers _ _ _ _ _) = 1
+kind (Priority _ _) = 2
+kind (RstStream _ _) = 3
+kind (Settings _ _) = 4
+kind (PushPromise _ _ _ _) = 5
+kind (Ping _ _) = 6
+kind (GoAway _ _ _) = 7
+kind (WindowUpdate _ _) = 8
+kind (Continuation _ _ _) = 9
+kind (Unknown k _ _ _) = k
+
+abbrev pub has : Option Priority-Type → Bool
+has None = false
+has (Some _) = true
+
+abbrev pub flags : Frame → ℕ
+flags (Data _ end_stream _) = cond end_stream 1 0
+flags (Headers _ end_stream end_headers priority _) =
+    cond end_stream 1 0 + cond end_headers 4 0 + cond (has priority) 32 0
+flags (Settings ack _) = cond ack 1 0
+flags (PushPromise _ end_headers _ _) = cond end_headers 4 0
+flags (Ping ack _) = cond ack 1 0
+flags (Continuation _ end_headers _) = cond end_headers 4 0
+flags (Unknown _ f _ _) = f
+flags _ = 0
+
+-- The stream that the frame belongs to, and 0 for one about the connection.
+abbrev pub stream : Frame → ℕ
+stream (Data s _ _) = s
+stream (Headers s _ _ _ _) = s
+stream (Priority s _) = s
+stream (RstStream s _) = s
+stream (PushPromise s _ _ _) = s
+stream (WindowUpdate s _) = s
+stream (Continuation s _ _) = s
+stream (Unknown _ _ s _) = s
+stream _ = 0
+
+-- A frame without padding: three octets of length, type, flags, a reserved bit that is 0 and 31 bits of stream.
+abbrev pub bytes : Frame → List ℕ
+bytes f =
+    big_endian 3 (length (payload f))
+    ++ (kind f ∷ flags f ∷ big_endian 4 (stream f % 2 ^ 31))
+    ++ payload f
+
+-- ---- The rules of section 6
+
+-- Section 6.5.2: ENABLE_PUSH is 0 or 1, a window at most 2^31 - 1, a frame size from 2^14 to 2^24 - 1.
+abbrev pub IsAllowed : (id value : ℕ) → Type 0
+IsAllowed id value =
+    (id ≡ 2 → value ≤ 1)
+    × (id ≡ 4 → value < 2 ^ 31)
+    × (id ≡ 5 → (2 ^ 14 ≤ value) × (value < 2 ^ 24))
+
+abbrev pub AllAllowed : List (ℕ × ℕ) → Type 0
+AllAllowed params = (i : ℕ) (p : ℕ × ℕ) → get_elem? params i ≡ Some p → IsAllowed p.0 p.1
+
+abbrev pub IsStream : ℕ → Type 0
+IsStream s = (0 < s) × (s < 2 ^ 31)
+
+-- No stream depends on itself (section 5.3.1 of RFC 7540).
+abbrev pub IsPriorityOf : ℕ → Priority-Type → Type 0
+IsPriorityOf s p = (p.depends_on < 2 ^ 31) × (p.depends_on ≢ s)
+
+abbrev pub IsWellFormed : Frame → Type 0
+IsWellFormed (Data s _ _) = IsStream s
+IsWellFormed (Headers s _ _ priority _) =
+    IsStream s × ((p : Priority-Type) → priority ≡ Some p → IsPriorityOf s p)
+IsWellFormed (Priority s p) = IsStream s × IsPriorityOf s p
+IsWellFormed (RstStream s _) = IsStream s
+IsWellFormed (Settings ack params) = (ack ≡ true → params ≡ []) × AllAllowed params
+IsWellFormed (PushPromise s _ promised _) = IsStream s × IsStream promised
+IsWellFormed (Ping _ _) = ⊤
+IsWellFormed (GoAway last _ _) = last < 2 ^ 31
+IsWellFormed (WindowUpdate s increment) = (s < 2 ^ 31) × (0 < increment) × (increment < 2 ^ 31)
+IsWellFormed (Continuation s _ _) = IsStream s
+IsWellFormed (Unknown k _ s _) = (9 < k) × (s < 2 ^ 31)
+
+-- What the types of `Frame` say of its numbers.
+abbrev pub Fits : Frame → Type 0
+Fits (Headers _ _ _ priority _) = (p : Priority-Type) → priority ≡ Some p → p.weight < 2 ^ 8
+Fits (Priority _ p) = p.weight < 2 ^ 8
+Fits (RstStream _ error) = error.field-0 < 2 ^ 32
+Fits (Settings _ params) =
+    (i : ℕ) (p : ℕ × ℕ) → get_elem? params i ≡ Some p → (p.0 < 2 ^ 16) × (p.1 < 2 ^ 32)
+Fits (Ping _ opaque) = length opaque ≡ 8
+Fits (GoAway _ error _) = error.field-0 < 2 ^ 32
+Fits _ = ⊤
+
+-- ---- Reading
+
+abbrev pub Read : Type 0 → Type 0
+Read A = Result A FrameError
+
+abbrev pub code : ℕ → ErrorCode
+code n = record { field-0 = n }
+
+-- Section 7: PROTOCOL_ERROR, FLOW_CONTROL_ERROR and FRAME_SIZE_ERROR, each for the whole connection.
+abbrev pub protocol : {A : Type 0} → Read A
+protocol = Err (Connection (code 1))
+
+abbrev pub flow_control : {A : Type 0} → Read A
+flow_control = Err (Connection (code 3))
+
+abbrev pub frame_size : {A : Type 0} → Read A
+frame_size = Err (Connection (code 6))
+
+abbrev pub then : {A B : Type 0} → Read A → (A → Read B) → Read B
+then (Ok a) go = go a
+then (Err e) go = Err e
+
+-- Four octets as a number, from the place `at` on.
+abbrev pub word : List ℕ → ℕ → ℕ
+word l at =
+    of_big_endian [ get_or l at 0, get_or l (at + 1) 0, get_or l (at + 2) 0, get_or l (at + 3) 0 ]
+
+abbrev pub on : (flags bit : ℕ) → Bool
+on f bit = not (eqb (bit_and f bit) 0)
+
+-- Section 6.1: the first octet is how many octets of padding stand at the end.
+abbrev pub unpad : ℕ → List ℕ → Read (List ℕ)
+unpad f [] = cond (on f 8) frame_size (Ok [])
+unpad f (pad ∷ rest) =
+    cond (on f 8) (cond (ltb (length rest) pad) protocol (Ok (take (length rest - pad) rest)))
+      (Ok (pad ∷ rest))
+
+-- A borrowed part of the payload, as its octets.
+abbrev pub seen : Read (RefValue (List ℕ)) → Read (List ℕ)
+seen (Ok l) = Ok l.now
+seen (Err e) = Err e
+
+abbrev pub priority_at : List ℕ → Priority-Type
+priority_at l = record {
+  exclusive = ltb (2 ^ 31 - 1) (word l 0);
+  depends_on = word l 0 % 2 ^ 31;
+  weight = get_or l 4 0;
+}
+
+-- What section 6.5.2 says of one parameter: nothing, or the error.
+abbrev pub check : (id value : ℕ) → Read ⊤
+check id value = cond (eqb id 2 && ltb 1 value) protocol (
+    cond (eqb id 4 && ltb (2 ^ 31 - 1) value) flow_control
+      (cond (eqb id 5 && (ltb value (2 ^ 14) || ltb (2 ^ 24 - 1) value)) protocol (Ok tt)))
+
+abbrev pub read_parameters : (count : ℕ) → List ℕ → Read (List (ℕ × ℕ))
+read_parameters zero _ = Ok []
+read_parameters (suc count) l =
+    let id = of_big_endian [ get_or l 0 0, get_or l 1 0 ] in
+    then (check id (word l 2))
+      λ _. then (read_parameters count (drop 6 l)) λ rest. Ok ((id, word l 2) ∷ rest)
+
+abbrev pub read_headers : (f s : ℕ) → List ℕ → Read Frame
+read_headers f s body =
+    cond (on f 32)
+      (cond (ltb (length body) 5) frame_size (
+        cond (eqb (priority_at body).depends_on s) (Err (Stream s (code 1)))
+          (Ok (Headers s (on f 1) (on f 4) (Some (priority_at body)) (drop 5 body)))))
+      (Ok (Headers s (on f 1) (on f 4) None body))
+
+abbrev pub read_settings : (f : ℕ) → List ℕ → Read Frame
+read_settings f l = cond (on f 1 && not (eqb (length l) 0)) frame_size (
+    cond (eqb (length l % 6) 0)
+      (then (read_parameters (length l / 6) l) λ params. Ok (Settings (on f 1) params)) frame_size)
+
+abbrev pub read_promise : (f s : ℕ) → List ℕ → Read Frame
+read_promise f s body = cond (ltb (length body) 4) frame_size (
+    cond (eqb (word body 0 % 2 ^ 31) 0) protocol
+      (Ok (PushPromise s (on f 4) (word body 0 % 2 ^ 31) (drop 4 body))))
+
+-- Only the increment 0 of a stream's own window leaves the connection alive.
+abbrev pub read_window : (s : ℕ) → List ℕ → Read Frame
+read_window s l =
+    cond (eqb (length l) 4)
+      (cond (eqb (word l 0 % 2 ^ 31) 0) (cond (eqb s 0) protocol (Err (Stream s (code 1))))
+        (Ok (WindowUpdate s (word l 0 % 2 ^ 31))))
+      frame_size
+
+abbrev pub read_priority : (s : ℕ) → List ℕ → Read Frame
+read_priority s l =
+    cond (eqb (length l) 5)
+      (cond (eqb (priority_at l).depends_on s) (Err (Stream s (code 1)))
+        (Ok (Priority s (priority_at l))))
+      (Err (Stream s (code 6)))
+
+-- A frame about one stream, and one about the connection.
+abbrev pub on_stream : ℕ → Read Frame → Read Frame
+on_stream s read = cond (eqb s 0) protocol read
+
+abbrev pub on_connection : ℕ → Read Frame → Read Frame
+on_connection s read = cond (eqb s 0) read protocol
+
+-- The payload `l` of a frame of type `k` with the flags `f` on the stream `s`.
+abbrev pub read_payload : (k f s : ℕ) → List ℕ → Read Frame
+read_payload k f s l =
+    cond (eqb k 0) (on_stream s (then (unpad f l) λ body. Ok (Data s (on f 1) body))) (
+      cond (eqb k 1) (on_stream s (then (unpad f l) (read_headers f s))) (
+        cond (eqb k 2) (on_stream s (read_priority s l)) (
+          cond (eqb k 3)
+            (on_stream s (cond (eqb (length l) 4) (Ok (RstStream s (code (word l 0)))) frame_size))
+            (cond (eqb k 4) (on_connection s (read_settings f l)) (
+              cond (eqb k 5) (on_stream s (then (unpad f l) (read_promise f s))) (
+                cond (eqb k 6)
+                  (on_connection s (cond (eqb (length l) 8) (Ok (Ping (on f 1) l)) frame_size))
+                  (cond (eqb k 7)
+                    (on_connection s (
+                      cond (ltb (length l) 8) frame_size
+                        (Ok (GoAway (word l 0 % 2 ^ 31) (code (word l 4)) (drop 8 l)))))
+                    (cond (eqb k 8) (read_window s l) (
+                      cond (eqb k 9) (on_stream s (Ok (Continuation s (on f 4) l)))
+                        (Ok (Unknown k f s l)))))))))))
+
+-- The three octets of the length.
+abbrev pub size : List ℕ → ℕ
+size input = of_big_endian [ 0, get_or input 0 0, get_or input 1 0, get_or input 2 0 ]
+
+-- The first frame of `input` and how many octets it takes, or `None` if more octets are needed. `most` is the
+-- SETTINGS_MAX_FRAME_SIZE that the reader allows.
+abbrev pub read : (input : List ℕ) (most : ℕ) → Read (Option (Frame × ℕ))
+read input most = cond (ltb (length input) 9) (Ok None) (
+    cond (ltb most (size input)) frame_size (
+      cond (ltb (length input) (9 + size input)) (Ok None) (
+        then
+          (read_payload (get_or input 3 0) (get_or input 4 0) (word input 5 % 2 ^ 31)
+            (take (size input) (drop 9 input)))
+          λ frame. Ok (Some (frame, 9 + size input)))))

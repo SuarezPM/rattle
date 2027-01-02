@@ -1,0 +1,47 @@
+-- Copyright 2026 Rattle Foundation contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The reserved bit in front of 31 bits, and numbers as octets.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Bits ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use bit_and, bit_or, ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian
+from native.Bits use bit_and-two-pow, bit_and-two-pow-sub-one, bit_or-eq-add, test_bit
+from native.Bool use eqb, ltb
+from native.List use drop
+from std.Bool use not
+from std.List use ◌∷◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+pub mask-31 : (n : ℕ) → bit_and n 2147483647 ≡ n % 2147483648
+mask-31 n = bit_and-two-pow-sub-one 31 n
+
+pub top-bit : (n : ℕ) → n < 4294967296 → not (eqb (bit_and n 2147483648) 0) ≡ ltb 2147483647 n
+unfolding test_bit
+top-bit n small = ap (λ t. not (eqb t 0)) (bit_and-two-pow 31 n) ∙ grind_qf
+
+pub join-top : (n : ℕ) → bit_or (n % 2147483648) 2147483648 ≡ n % 2147483648 + 2147483648
+unfolding test_bit
+join-top n =
+    let low : n % 2147483648 < 2147483648 = omega in
+    let none : n % 2147483648 / 2 ^ 31 ≡ 0 = omega in
+    bit_or-eq-add (n % 2147483648) 2147483648
+      (bit_and-two-pow 31 (n % 2147483648) ∙ grind_qf only none)
+
+-- The low three octets don't see that the length was cut to 32 bits.
+pub low : (n : ℕ) → drop 1 (big_endian 4 (n % 4294967296)) ≡ big_endian 3 n
+low n =
+    let a : n % 4294967296 / 65536 % 256 ≡ n / 65536 % 256 = omega in
+    let b : n % 4294967296 / 256 % 256 ≡ n / 256 % 256 = omega in
+    let c : n % 4294967296 / 1 % 256 ≡ n / 1 % 256 = omega in rw (a, b, c) refl
+
+-- Octets that were written are read as the number.
+pub back-2 : (n : ℕ) → n < 2 ^ 16 → of_big_endian (big_endian 2 n) ≡ n
+back-2 n small = omega
+
+pub back-3 : (n : ℕ) → n < 2 ^ 24 → of_big_endian (0 ∷ big_endian 3 n) ≡ n
+back-3 n small = omega
+
+pub back-4 : (n : ℕ) → n < 2 ^ 32 → of_big_endian (big_endian 4 n) ≡ n
+back-4 n small = omega

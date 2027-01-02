@@ -1,0 +1,12 @@
+# Copyright 2026 Rattle Foundation contributors
+# SPDX-License-Identifier: Apache-2.0
+
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# `decode` and `encode` against specs/Lib.antt, and in proofs/ that one undoes the other.
+rattle_library(
+    name = "frame",
+    srcs = ["src/frame.rt"],
+    root = "src/frame.rt",
+    deps = ["@rattle//library/std"],
+)

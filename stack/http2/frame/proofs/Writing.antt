@@ -1,0 +1,208 @@
+-- Copyright 2026 Rattle Foundation contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- `encode` appends the bytes of the specification.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Writing ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use bit_or, ℕ, ◌%◌, ◌+◌, ◌^◌
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_appends
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.frame.crate.needs use encode-returns-goal, push_priority-returns-goal
+from Rattle.frame.crate.proofs.Bits use join-top, low, mask-31
+from Rattle.frame.specs use flags, kind, payload, stream
+from RattleGenerated.Prelude use inl, inr
+from native.Bits use bit_or-zero
+from native.List use drop, length, lengths, take
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub push_priority-returns {𝓁} : push_priority-returns-goal {𝓁}
+push_priority-returns known =
+    let p = known.args.p.now in
+    let word : known.word.result ≡ p.depends_on % 2 ^ 31 + cond p.exclusive (2 ^ 31) 0 =
+      elim known.if-exclusive.branch [
+        | inl way ↦
+            known.word.is
+            ∙ rw (way.value-is, way.if-exclusive.is, mask-31 p.depends_on, join-top p.depends_on)
+                refl
+        | inr way ↦
+            known.word.is
+            ∙ rw (way.value-is, way.if-exclusive.is, mask-31 p.depends_on) (bit_or-zero _ ∙ omega)
+      ] in
+    known.push.ensures.value
+    ∙ ap (λ l. l ++ [ p.weight ])
+        (equal_appends known.extend_from_slice.ensures.value
+          ∙ ap (λ l. known.args.out.old ++ l)
+              (known.to_be_bytes.ensures.value ∙ ap (big_endian 4) word))
+    ∙ append_assoc known.args.out.old _ _
+
+three_more : (w a b c : List ℕ) → ((w ++ a) ++ b) ++ c ≡ w ++ ((a ++ b) ++ c)
+three_more w a b c = ap (λ l. l ++ c) (append_assoc w a b) ∙ append_assoc w (a ++ b) c
+
+three : (a b c : Bool)
+    → bit_or (bit_or (cond a 1 0) (cond b 4 0)) (cond c 32 0)
+      ≡ cond a 1 0 + cond b 4 0 + cond c 32 0
+three true true true = refl
+three true true false = refl
+three true false true = refl
+three true false false = refl
+three false true true = refl
+three false true false = refl
+three false false true = refl
+three false false false = refl
+
+after_it : (a b : List ℕ) → drop (length a) (a ++ b) ≡ b
+after_it [] b = refl
+after_it (x ∷ a) b = after_it a b
+
+pub up_to_it : (a b : List ℕ) → take (length a) (a ++ b) ≡ a
+up_to_it [] b = refl
+up_to_it (x ∷ a) b = ap (λ l. x ∷ l) (up_to_it a b)
+
+zeros : List ℕ
+zeros = [ 0, 0, 0, 0, 0, 0, 0, 0, 0 ]
+
+-- The place that `encode` keeps free for the header, and what stands before and behind it.
+free : (old body : List ℕ) (n : ℕ)
+    → n ≡ length old
+    → let w = (old ++ zeros) ++ body in
+      (drop n (take (n + 9) w) ≡ zeros) × (take n (take (n + 9) w) ≡ old) × (drop (n + 9) w ≡ body)
+unfolding zeros
+free old body n e =
+    let all : n + 9 ≡ length (old ++ zeros) = grind lengths in
+    let front : take (n + 9) ((old ++ zeros) ++ body) ≡ old ++ zeros =
+      rw all (up_to_it (old ++ zeros) body) in
+    (ap (drop n) front ∙ rw e (after_it old zeros), ap (take n) front ∙ rw e (up_to_it old zeros),
+      rw all (after_it (old ++ zeros) body))
+
+pub encode-returns {𝓁} : encode-returns-goal {𝓁}
+unfolding zeros
+encode-returns known =
+    let f = known.args.frame.now in
+    let old = known.args.out.old in
+    let m = known.match-frame in
+    let start : known.borrow-extend_from_slice.new ≡ old ++ zeros =
+      equal_appends known.extend_from_slice.ensures.value in
+    let parts : (m.out ≡ (old ++ zeros) ++ payload f)
+        × (m.value-field-0 ≡ kind f)
+        × (m.value-field-1 ≡ flags f)
+        × (m.value-field-2 ≡ stream f) =
+      elim m.branch [
+        | inl way ↦
+            rw (way.in-Data.is, way.value-field-0-is, way.value-field-1-is, way.value-field-2-is,
+                way.out-is)
+              (grind
+                  (start, equal_appends way.extend_from_slice-in-Data.ensures.value, append_assoc),
+                refl, grind_qf, refl)
+        | inr (inl way) ↦
+            rw (way.in-Headers.is, way.value-field-0-is, way.value-field-1-is, way.value-field-2-is,
+                way.out-is)
+              (elim way.after-match-priority.branch [
+                | inl some ↦ rw some.in-Some.is (
+                    grind (start, equal_appends way.extend_from_slice-in-Headers.ensures.value,
+                      append_assoc))
+                | inr none ↦ rw none.in-None.is (
+                    grind (start, equal_appends way.extend_from_slice-in-Headers.ensures.value,
+                      append_assoc, append-nil))
+              ],
+                refl,
+                elim way.after-match-priority.branch [
+                  | inl some ↦
+                      way.flags.is
+                      ∙ rw (way.bit-in-Headers.ensures.value, way.bit-in-Headers-2.ensures.value,
+                            way.bit-in-Headers-3.ensures.value, way.is_some.ensures.value,
+                            some.in-Some.is)
+                          (three way.in-Headers.end_stream way.in-Headers.end_headers true)
+                  | inr none ↦
+                      way.flags.is
+                      ∙ rw (way.bit-in-Headers.ensures.value, way.bit-in-Headers-2.ensures.value,
+                            way.bit-in-Headers-3.ensures.value, way.is_some.ensures.value,
+                            none.in-None.is)
+                          (three way.in-Headers.end_stream way.in-Headers.end_headers false)
+                ],
+                refl)
+        | inr (inr (inl way)) ↦
+            rw (way.in-Priority.is, way.value-field-0-is, way.value-field-1-is,
+                way.value-field-2-is, way.out-is)
+              (grind (start, append_assoc), refl, grind_qf, refl)
+        | inr (inr (inr (inl way))) ↦
+            rw (way.in-RstStream.is, way.value-field-0-is, way.value-field-1-is,
+                way.value-field-2-is, way.out-is)
+              (grind (start, equal_appends way.extend_from_slice-in-RstStream.ensures.value,
+                  append_assoc),
+                refl, grind_qf, refl)
+        | inr (inr (inr (inr (inl way)))) ↦
+            rw (way.in-Settings.is, way.value-field-0-is, way.value-field-1-is,
+                way.value-field-2-is, way.out-is)
+              (grind (start, way.loop-id.invariant, append-nil), refl,
+                way.bit-in-Settings.ensures.value, refl)
+        | inr (inr (inr (inr (inr (inl way))))) ↦
+            rw (way.in-PushPromise.is, way.value-field-0-is, way.value-field-1-is,
+                way.value-field-2-is, way.out-is)
+              (grind (start, equal_appends way.extend_from_slice-in-PushPromise.ensures.value,
+                  equal_appends way.extend_from_slice-in-PushPromise-2.ensures.value,
+                  mask-31 way.in-PushPromise.promised, append_assoc),
+                refl, grind_qf, refl)
+        | inr (inr (inr (inr (inr (inr (inl way)))))) ↦
+            rw (way.in-Ping.is, way.value-field-0-is, way.value-field-1-is, way.value-field-2-is,
+                way.out-is)
+              (grind
+                  (start, equal_appends way.extend_from_slice-in-Ping.ensures.value, append_assoc),
+                refl, grind_qf, refl)
+        | inr (inr (inr (inr (inr (inr (inr (inl way))))))) ↦
+            rw (way.in-GoAway.is, way.value-field-0-is, way.value-field-1-is, way.value-field-2-is,
+                way.out-is)
+              (rw (equal_appends way.extend_from_slice-in-GoAway-3.ensures.value,
+                    equal_appends way.extend_from_slice-in-GoAway-2.ensures.value,
+                    equal_appends way.extend_from_slice-in-GoAway.ensures.value, start,
+                    way.deref-in-GoAway.ensures.value, way.to_be_bytes-in-GoAway.ensures.value,
+                    way.to_be_bytes-in-GoAway-2.ensures.value, mask-31 way.in-GoAway.last_stream)
+                  (three_more (old ++ zeros) _ _ _),
+                refl, grind_qf, refl)
+        | inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))) ↦
+            rw (way.in-WindowUpdate.is, way.value-field-0-is, way.value-field-1-is,
+                way.value-field-2-is, way.out-is)
+              (grind (start, equal_appends way.extend_from_slice-in-WindowUpdate.ensures.value,
+                  mask-31 way.in-WindowUpdate.increment, append_assoc),
+                refl, grind_qf, refl)
+        | inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))) ↦
+            rw (way.in-Continuation.is, way.value-field-0-is, way.value-field-1-is,
+                way.value-field-2-is, way.out-is)
+              (grind (start, equal_appends way.extend_from_slice-in-Continuation.ensures.value,
+                  append_assoc),
+                refl, grind_qf, refl)
+        | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr way))))))))) ↦
+            rw (way.in-Unknown.is, way.value-field-0-is, way.value-field-1-is, way.value-field-2-is,
+                way.out-is)
+              (grind (start, equal_appends way.extend_from_slice-in-Unknown.ensures.value,
+                  append_assoc),
+                refl, grind_qf, refl)
+      ] in
+    let place = free old (payload f) known.len-start.result known.len-start.ensures.value in
+    let w = (old ++ zeros) ++ payload f in
+    let whole : known.deref_mut.result.old ≡ w = known.deref_mut.ensures.before ∙ parts.0 in
+    let span = known.checked_subslice-header.ensures.picks in
+    let empty : known.checked_subslice-header.result.old ≡ zeros = span.0 ∙ rw whole place.0 in
+    let count : known.length.result ≡ length (payload f) % 4294967296 =
+      known.length.is ∙ ap (λ n. n % 4294967296) (grind (lengths, parts.0)) in
+    let size-is : known.checked_subslice.result.new ≡ big_endian 3 (length (payload f)) =
+      known.copy_from_slice.ensures.value
+      ∙ known.checked_subslice-2.ensures.picks
+      ∙ rw (known.to_be_bytes-2.ensures.value, count) (low (length (payload f))) in
+    let first : known.borrow-checked_subslice.new ≡ big_endian 3 (length (payload f))
+          ++ [ 0, 0, 0, 0, 0, 0 ] =
+      known.checked_subslice.ensures.picks.1 ∙ rw (size-is, empty) refl in
+    let last : known.checked_subslice-3.result.new ≡ big_endian 4 (stream f % 2 ^ 31) =
+      known.copy_from_slice-2.ensures.value
+      ∙ known.to_be_bytes-3.ensures.value
+      ∙ ap (big_endian 4) (mask-31 m.value-field-2 ∙ ap (λ n. n % 2147483648) parts.3) in
+    let header : known.checked_subslice-header.result.new ≡ big_endian 3 (length (payload f))
+          ++ (kind f ∷ flags f ∷ big_endian 4 (stream f % 2 ^ 31)) =
+      known.end-header
+      ∙ known.checked_subslice-3.ensures.picks.1
+      ∙ rw (first, last, parts.1, parts.2) refl in
+    sym known.deref_mut.ensures.after
+    ∙ span.1
+    ∙ rw (whole, header, place.1, place.2) (append_assoc old _ (payload f))
