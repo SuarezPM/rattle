@@ -1909,6 +1909,8 @@ $ cargo rattle fmt --stdin         # text in on standard input, formatted text o
   puts the carriage returns back. A file that is CRLF throughout stays so, and a file that is LF throughout stays so. A file whose line
   ends are mixed (or that has a carriage return that ends no line) is not formatted: it is left as it is, named with a count of each kind,
   and the exit status is 1. Make its line ends alike, and it is formatted.
+- **A byte order mark is kept.** One at the start of a file is set aside, and written back in front of the formatted text. A second one is
+  refused.
 - **A file is never cut short.** The new text is written beside the file and moved over it, with the file's mode, so a file is the old
   one or the new one. A file that was changed by someone else while it was formatted is left alone, and named.
 - **A file that does not parse** is left byte for byte. The message gives the file, line and column and says what went wrong:

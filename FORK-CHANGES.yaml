@@ -314,6 +314,7 @@ files:
   - {"path": "rattle/compiler/backend/refinement/linux/tests/src/lib.rt", "change": "edited", "why": "SPDX header on the refinement test crates (#479) (#479)"}
   - {"path": "rattle/compiler/backend/refinement/x86/tests/src/lib.rt", "change": "edited", "why": "SPDX header on the refinement test crates (#479) (#479)"}
   - {"path": "antt/docs/kernel/proved.md", "change": "edited", "why": "The proved kernel runs on macOS; names that limit of ids; says where steps beside wide numerals count for more; says what of a walk counts"}
+  - {"path": "antt/docs/kernel/proved.md", "change": "edited", "why": "Names the two commits that its count of changes is between"}
   - {"path": "antt/docs/kernel/proved.md", "change": "edited", "why": "Point to `tools/proved-to-lean`, which translates the kernel's rules with the released tools (#1606)"}
   - {"path": "antt/crates/antt-elab/src/tests/elab.rs", "change": "edited", "why": "Mutual blocks cut by call components (#488)"}
   - {"path": "antt/crates/antt-elab/src/tests/matches_words_of_texts.rs", "change": "edited", "why": "Mutual blocks cut by call components (#488); the refused `unfold … in` names a variable bound inside the form, and one over a call's result is admitted (#31)"}
@@ -2398,5 +2399,6 @@ files:
   - {"path": "antt/mathlib/tools/check.py", "change": "edited", "why": "`--library` checks `mlkem` too (#129)"}
   - {"path": "antt/mathlib/tools/run.sh", "change": "edited", "why": "Say that `library` checks `mlkem` too (#129)"}
   - {"path": "antt/mathlib/DETAILS.md", "change": "edited", "why": "Say that `library` checks `mlkem` too (#129)"}
+  - {"path": "antt/mathlib/DETAILS.md", "change": "edited", "why": "Names the commit that the proof of the second kernel is about"}
   - {"path": "rattle/tests/programs/README.md", "change": "edited", "why": "A row for `replace/crash_safe`, and what its claim leaves out (#129)"}
   - {"path": "rattle/tools/format/README.md", "change": "edited", "why": "A byte order mark is no known limit any more (#1634)"}

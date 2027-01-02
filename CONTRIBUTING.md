@@ -92,7 +92,7 @@ Like Rust, we take contributions under the project's own license, with no sign-o
 
 We don't use the Linux kernel's `Signed-off-by:` (DCO). A sign-off is a personal legal statement, and an AI agent can't make one; a rule that most commits here could not follow would be a rule on paper only. A `Signed-off-by:` line you add yourself is welcome but not needed. An agent never adds one.
 
-A new source file starts with `Copyright 2026 Rattle Foundation contributors` and `SPDX-License-Identifier: Apache-2.0`, each in a comment. A file that comes from another project keeps the notice that it came with. If you pass our work on, keep these notices and [NOTICE](NOTICE), as section 4 of the license asks.
+A new source file starts with `Copyright YEAR Rattle Foundation contributors`, with the year in which you wrote it, and `SPDX-License-Identifier: Apache-2.0`, each in a comment. A file that comes from another project keeps the notice that it came with. If you pass our work on, keep these notices and [NOTICE](NOTICE), as section 4 of the license asks.
 
 ## AI agents and AI-assisted work
 
