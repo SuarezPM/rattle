@@ -1,0 +1,11 @@
+-- expect: reject [TypeMismatch] t
+-- Copyright 2026 Rattle Foundation contributors
+-- SPDX-License-Identifier: Apache-2.0
+-- An element that is `a` under `i = 0` isn't the only one: `u` may be another where `i` is not 0.
+
+axiom A : Type 0
+
+axiom a : A
+
+t : (i : 𝕀) (F : Sub A [i = 0 ↦ a] → Type 0) (g : Sub A [i = 0 ↦ a] → Sub A [i = 0 ↦ a]) (u : Sub A [i = 0 ↦ a]) → F (g (in_s a)) → F (g u)
+t = λ (i : 𝕀) F g u x. x

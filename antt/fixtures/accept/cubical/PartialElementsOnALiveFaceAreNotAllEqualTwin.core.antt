@@ -1,0 +1,11 @@
+-- expect: accept
+-- Copyright 2026 Rattle Foundation contributors
+-- SPDX-License-Identifier: Apache-2.0
+-- The twin of `PartialElementsOnALiveFaceAreNotAllEqual`: on the face ⊥ there is one partial element.
+
+axiom A : Type 0
+
+axiom a : A
+
+t : (i : 𝕀) (F : ([⊥] → A) → Type 0) (g : ([⊥] → A) → ([⊥] → A)) (u : ([⊥] → A)) → F (g (λ [⊥]. a)) → F (g u)
+t = λ (i : 𝕀) F g u x. x
