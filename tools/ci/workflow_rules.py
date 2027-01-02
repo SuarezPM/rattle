@@ -12,7 +12,9 @@
 4. No secret is read in a workflow that a pull request starts. The one exception is the key of BuildBuddy in the job `rattle-remote` of
    ci.yml, under the conditions of remote_job_problems: only for a pull request from this repository, only when the repository
    variable says `on`, one step, one `env:` line.
-5. No self-hosted runner in a workflow that a pull request starts.
+5. Every `runs-on:` is one of the runners in RUNNERS, which a public repository gets for free, or `${{ matrix.os }}` with every
+   `os:` of the job written out from that list: no self-hosted, larger (billed) or misspelled runner, and no label made at run time.
+   A workflow that a pull request starts does not even name `self-hosted`.
 6. Every job has `timeout-minutes`; every workflow has a `concurrency` group.
 7. Every checkout says `persist-credentials: false`.
 8. No `run:` script contains `${{ github.event... }}` or `${{ github.head_ref }}`: text
@@ -37,10 +39,16 @@ WRITES = {
     # the lanes that run by themselves open or update one issue when they are red (tools/ci/lanes.py)
     "nightly.yml": {"issues"},
     "nightly-bench.yml": {"issues"},
+    "nightly-fuzz.yml": {"issues"},
+    "nightly-packages.yml": {"issues"},
+    "nightly-stack-fuzz.yml": {"issues"},
     "platforms.yml": {"issues"},
     "stack-cloud.yml": {"issues"},
     "tasks.yml": {"issues"},
 }
+# GitHub's standard runners, the ones that cost a public repository nothing. A new one is added here, in a pull request.
+RUNNERS = {"ubuntu-latest", "ubuntu-24.04", "ubuntu-24.04-arm", "ubuntu-22.04-arm", "macos-latest", "macos-15",
+           "windows-latest", "windows-2025", "windows-11-arm"}
 # The terms of an `if:` that keep a job away from a pull request, each in this exact spelling, joined to the rest by `&&` only.
 GUARDS = {"github.event_name != 'pull_request'", "github.event_name == 'schedule'", "github.event_name == 'workflow_dispatch'",
           "github.event_name == 'push'"}
@@ -172,6 +180,27 @@ def checkouts(text):
     return out
 
 
+def runner_problems(body):
+    """What is wrong with the `runs-on:` of one job (its lines)."""
+    out = []
+    for line in body:
+        m = re.match(r"    runs-on:(.*)$", line)
+        if not m:
+            continue
+        value = m.group(1).split(" #")[0].strip()
+        if value == "${{ matrix.os }}":
+            # `os:` in a mapping of `include:`, or `os: [a, b]`. Matrix values that come from elsewhere leave none to check.
+            labels = []
+            for group, one in re.findall(r"(?<![\w-])os:[ \t]*(?:\[([^\]\n]*)\]|([^,}\n#]*))", "\n".join(body)):
+                labels += [x.strip() for x in (group or one).split(",") if x.strip()]
+            if not labels:
+                out.append("runs on ${{ matrix.os }} and writes out no `os:`")
+        else:
+            labels = [value]
+        out += [f"runs on `{label}`, which is not in RUNNERS" for label in labels if label not in RUNNERS]
+    return out
+
+
 def remote_job_problems(body):
     """What the job that reads the BuildBuddy key must hold. A fork's pull request gets no secret from GitHub; this keeps the job
     away from everything else too: no other event, a repository variable as the switch, the secret in one `env:` line."""
@@ -236,6 +265,7 @@ def problems(name, text):
     if not found:
         out.append(f"{name}: no jobs found")
     for job, body in found.items():
+        out += [f"{name}: job {job} {why}" for why in runner_problems(body)]
         keys = {m.group(1) for line in body if (m := re.match(r"    ([A-Za-z0-9_-]+):", line))}
         if "uses" not in keys and "timeout-minutes" not in keys:
             out.append(f"{name}: job {job} has no timeout-minutes")
@@ -291,6 +321,31 @@ def action_problems(name, text):
     return out
 
 
+def scalar_problems(name, text):
+    """A value without quotes that holds `: ` (or ends in `:`) is not YAML: GitHub refuses the whole file and runs none of its jobs.
+
+    There is no YAML parser here, so this reads line by line and passes over the bodies of `|` and `>`."""
+    out, block = [], None
+    for n, line in enumerate(text.splitlines(), 1):
+        indent = len(line) - len(line.lstrip(" "))
+        if block is not None:
+            if not line.strip() or indent > block:
+                continue
+            block = None
+        m = re.match(r"""^( *(?:- +)*)(?:(?!- )[^\s#'"\[{][^:#]*|"[^"]*"|'[^']*'):(?: +|$)(.*)$""", line)
+        if not m:
+            continue
+        # an anchor or a tag stands before the value and is not a part of it
+        value = re.sub(r"^(?:[&!]\S*(?:\s+|$))+", "", m.group(2).strip())
+        if re.match(r"[|>][-+0-9]*(\s+#.*)?$", value):
+            block = len(m.group(1))
+        elif value and value[0] not in "'\"[{*#":
+            value = re.split(r"\s#", value)[0]
+            if ": " in value or value.endswith(":"):
+                out.append(f"{name}:{n}: a value without quotes holds `: `, which is not YAML")
+    return out
+
+
 def main(argv):
     if argv in (["-h"], ["--help"]):
         print(__doc__.strip())
@@ -303,9 +358,10 @@ def main(argv):
     actions = [] if argv else sorted((ROOT / ".github/actions").glob("*/action.yml"))
     bad = []
     for f in files:
-        bad += problems(f.name, f.read_text(encoding="utf-8"))
+        bad += problems(f.name, f.read_text(encoding="utf-8")) + scalar_problems(f.name, f.read_text(encoding="utf-8"))
     for f in actions:
         bad += action_problems(f"actions/{f.parent.name}", f.read_text(encoding="utf-8"))
+        bad += scalar_problems(f"actions/{f.parent.name}", f.read_text(encoding="utf-8"))
     files = files + actions
     for line in bad:
         print(f"::error::{line}", file=sys.stderr)

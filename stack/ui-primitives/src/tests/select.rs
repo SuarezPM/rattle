@@ -15,7 +15,7 @@ fn select() -> Select {
 fn the_list_does_not_take_the_focus_from_the_box() {
     fn keeping(element: &Element, parts: &mut Vec<String>) {
         let Element::Node(node) = element else { return };
-        let value = |name| node.attrs().iter().find(|(key, _)| key == name).map(|(_, value)| value.clone());
+        let value = |name: &str| node.attrs().iter().find(|(key, _)| key == name).map(|(_, value)| value.clone());
         if value("data-ui-keep-focus").is_some() {
             parts.extend(value("data-part"));
         }

@@ -46,8 +46,8 @@ LIBRARIES = "rattle-libraries"
 # from a planner older or newer than this gate; "nothing is required" would be a guess, so it is red (test_plan keeps this
 # list equal to what the planner writes and to what the workflow reads).
 PLAN_KEYS = {"required": None, "not_run": None, "ci": None, "full": None, "event": None, "draft": None, "lean": None, "x86run": None,
-             "antt": ("all", "crates", "fast", "lib", "run", "seconds", "slow"),
-             "stack": ("all", "controls", "crates", "parts", "run", "tests"),
+             "antt": ("all", "crates", "fast", "lib", "mathlib", "run", "seconds", "slow"),
+             "stack": ("all", "controls", "crates", "parts", "rattle", "rattle_tests", "run", "tests"),
              "bazel": ("all", "compiler", "enabled", "left_out", "packages", "run")}
 
 
@@ -110,14 +110,23 @@ def judge(needs):
     # Targets that the pull request reaches and no shard holds were not checked: that is not a green ci-ok, and it is said.
     # A missing or unreadable number is not "0": the job that should have counted them did not say.
     # A pass on BuildBuddy ran every target of the selection, the ones that did not fit a shard as well.
+    # After a merge there is no change left to split: the night runs every target, and `render` says how many did not fit here.
     if "rattle-select" in required and not remote_passed(needs):
         left = str(((needs.get("rattle-select") or {}).get("outputs") or {}).get("not_run", "")).strip()
         if not left.isdigit():
             problems.append(f"rattle-select: it did not say how many targets were left out (not_run is {left!r}), so nothing can be called complete")
-        elif int(left) > 0:
+        elif int(left) > 0 and not after_merge(needs):
             problems.append(f"rattle-select: {int(left)} Bazel target(s) that this change reaches did not fit the shards of a pull request "
                             "and were not run; start nightly.yml on the branch, or split the change")
     return problems
+
+
+def after_merge(needs):
+    """True for the run on main after a merge (the plan's event is `push`)."""
+    try:
+        return json.loads(needs["plan"]["outputs"]["plan"]).get("event") == "push"
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
 
 
 def edits_ci(needs):
@@ -152,6 +161,10 @@ def render(needs, problems):
         lines += ["", "This change edits the CI itself. The plan and this gate above ran from the base, "
                   "so they have not judged the new version: run `ci.yml` by hand on the branch "
                   "(Actions, ci, Run workflow) to test it."]
+    said = (((needs or {}).get("rattle-select") or {}).get("outputs") or {}).get("not_run")
+    left = str(said).strip()
+    if after_merge(needs) and left.isdigit() and int(left):
+        lines += ["", f"**Not checked by this run:** {left} Bazel target(s) that did not fit the shards; the night runs every target."]
     for text in not_run(needs):
         lines += ["", f"**Not checked by this run:** {text}."]
     lines += ["", "| job | result |", "|---|---|"]

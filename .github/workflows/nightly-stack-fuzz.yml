@@ -109,3 +109,36 @@ jobs:
         with:
           path: ${{ runner.temp }}/fuzz/*/*/corpus
           key: stack-fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # A red night must be seen. The issue names the run and the failed jobs, never a finding (tools/ci/lanes.py).
+  alert:
+    name: tell people when the night is red
+    needs: [gate, fuzz]
+    if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: tools/ci
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          EVENT: ${{ github.event_name }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # a job that the clock stopped counts as red at night; a person who cancels a run by hand has found nothing
+          case " $RESULTS " in
+            *" failure "*) ;;
+            *" cancelled "*) if [ "$EVENT" != schedule ]; then echo "cancelled by hand: nothing to report"; exit 0; fi;;
+            *) echo "not red: nothing to report"; exit 0;;
+          esac
+          python3 -B tools/ci/lanes.py report-private --repo "$REPO" --title "CI lane red: nightly-stack-fuzz" --url "$URL" --sha "$SHA" --run-id "$RUN_ID"

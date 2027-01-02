@@ -6,8 +6,8 @@
     python3 tools/ci/free_night.py queue   --repo OWNER/REPO --own nightly-fuzz.yml [--limit 4] [--github-output FILE]
     python3 tools/ci/free_night.py release --repo OWNER/REPO [--github-output FILE]
     python3 tools/ci/free_night.py install --url URL --sha256 HEX --out DIR [--github-output FILE]
-    python3 tools/ci/free_night.py fuzz-shard --rattle BUILD --index I --out DIR [--date YYYY-MM-DD] [--minutes 50] ...
-    python3 tools/ci/free_night.py fuzz-sum DIR [--release TAG] [--results "success failure ..."]
+    python3 tools/ci/free_night.py fuzz-shard --rattle BUILD --index I --out DIR [--main] [--date YYYY-MM-DD] [--minutes 50] ...
+    python3 tools/ci/free_night.py fuzz-sum DIR [--main] [--release TAG] [--results "success failure ..."]
     python3 tools/ci/free_night.py seeds [--date YYYY-MM-DD] [--github-output FILE]
 
 `queue` counts the runs of other workflows that wait for a runner and prints `go=false` when there are LIMIT or more: a
@@ -20,7 +20,8 @@ about somebody else's work, but it is not worth a red run either).
 `fuzz-shard` runs `tools/fuzz/run.py` on one range of seeds, in chunks, until its minutes are used up or the queue is long.
 On Linux it first makes library MIR from the release's own sources and compares the interpreter too.
 The range follows from the date and the shard: the same date and shard give the same programs, so a find can be repeated at
-home with `python3 tools/fuzz/generate.py SEED`. `fuzz-sum` adds up the results of all shards for the run's summary.
+home with `python3 tools/fuzz/generate.py SEED`. With `--main` the build is main's compiler and the seeds are the upper half
+of the shard's range, so no program is built twice. `fuzz-sum` adds up the results of all shards for the run's summary.
 
 Only the standard library and the `gh` program (preinstalled on GitHub's runners).
 """
@@ -43,7 +44,9 @@ from pathlib import Path
 EPOCH = datetime.date(2026, 1, 1)
 SHARDS = 15          # 12 on Linux (0..11), 3 on Windows (12..14)
 LINUX_SHARDS = 12
-STRIDE = 100_000     # the seeds one shard may use in a night; far more than it can build
+STRIDE = 100_000     # the seeds of one shard in a night; far more than it can build
+MAIN_SHARDS = 4      # Linux shards 0..3 run again with main's compiler
+MAIN_OFFSET = STRIDE // 2    # where their seeds begin; the release's shard stops there
 CHUNK = 8            # seeds per call of run.py, a multiple of O3_EVERY and of WHOLE_EVERY
 O3_EVERY = 4
 WHOLE_EVERY = 8      # one seed in a chunk is also built with -O3 --whole-program (the slowest build: the shard's minutes still end it)
@@ -237,7 +240,10 @@ def fuzz_shard(args, runner=subprocess.run, clock=time.monotonic, queue=None):
 
 def run_chunks(args, runner, clock, queue, std_mir):
     date = datetime.date.fromisoformat(args.date) if args.date else today()
-    start = seed_start(date, args.index)
+    main = getattr(args, "main", False)
+    if main and args.index >= MAIN_SHARDS:
+        raise ValueError(f"shard {args.index}: main's compiler has {MAIN_SHARDS}")
+    start = seed_start(date, args.index) + (MAIN_OFFSET if main else 0)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     result = empty_result(args.index, date, start)
@@ -247,7 +253,7 @@ def run_chunks(args, runner, clock, queue, std_mir):
     if std_mir:
         env = dict(os.environ, RATTLE_STD=str(build.parent / "std"))
         result["stopped"] = library_mir(build, std_mir, min(args.build_timeout, args.minutes * 60), env, runner)
-    while not result["stopped"] and result["seeds"] + args.chunk <= STRIDE:
+    while not result["stopped"] and result["seeds"] + args.chunk <= MAIN_OFFSET:
         used = clock() - began
         if used + 1.5 * longest >= args.minutes * 60:
             result["stopped"] = "its minutes are used up"
@@ -381,12 +387,15 @@ def read_result(path):
     return row
 
 
-def fuzz_sum(folder, release="", results="", expected=SHARDS):
-    """(markdown, red) for the run: from every result.json below `folder`, and the job results that GitHub names."""
+def fuzz_sum(folder, release="", results="", expected=None, main=False):
+    """(markdown, red) for the run: from every result.json below `folder`, and the job results that GitHub names. With `main`
+    the results are those of the shards with main's compiler, and `release` is the commit it was built from."""
+    expected = expected or (MAIN_SHARDS if main else SHARDS)
+    title = "## Nightly fuzz, main's compiler" if main else "## Nightly fuzz"
     try:
         rows = [read_result(p) for p in sorted(Path(folder).rglob("result.json"))]
     except (OSError, ValueError, KeyError, TypeError):
-        return "## Nightly fuzz\n\nMissing, malformed or inconsistent shard data. No totals reported.\n", True
+        return title + "\n\nMissing, malformed or inconsistent shard data. No totals reported.\n", True
     # Don't add a retry twice or silently combine ranges from two nights.
     # An invalid batch has no meaningful total. Never quote the artifact text.
     seen = set()
@@ -394,23 +403,26 @@ def fuzz_sum(folder, release="", results="", expected=SHARDS):
     for r in rows:
         shard = r["shard"]
         if shard in seen or not 0 <= shard < expected:
-            return "## Nightly fuzz\n\nDuplicate or unexpected shard result.\n", True
+            return title + "\n\nDuplicate or unexpected shard result.\n", True
         seen.add(shard)
         if r["date"] != rows[0]["date"]:
-            return "## Nightly fuzz\n\nShard results are from different dates.\n", True
-        if (r["first_seed"] != seed_start(datetime.date.fromisoformat(r["date"]), shard)
+            return title + "\n\nShard results are from different dates.\n", True
+        if (r["first_seed"] != seed_start(datetime.date.fromisoformat(r["date"]), shard) + (MAIN_OFFSET if main else 0)
                 or not 0 <= r["seeds"] <= STRIDE or r["os"] != ("linux" if shard < LINUX_SHARDS else "windows")):
-            return f"## Nightly fuzz\n\nWrong seed range or platform for shard {shard}.\n", True
+            return title + f"\n\nWrong seed range or platform for shard {shard}.\n", True
         total.update(r["counts"])
     kinds = collections.Counter()
     for key, n in total.items():
         kinds[key.rsplit(" ", 1)[1]] += n
     red = bool(re.search(r"\b(failure|cancelled)\b", results)) or kinds["differs"] > 0 or kinds["crashed"] > 0
-    lines = ["## Nightly fuzz", ""]
-    if release:
+    lines = [title, ""]
+    if release and main:
+        lines += [f"Compiler: built by main from the tree of `{release[:12]}`.", ""]
+    elif release:
         lines += [f"Compiler: release `{release}` (the newest one when the night started).", ""]
     if not rows:
-        gave_way = sorted(results.split()) == ["skipped", "skipped", "success"]
+        # the gate ran and every shard job was skipped
+        gave_way = sorted(results.split()) == ["skipped"] * (1 if main else 2) + ["success"]
         lines += ["**No shard ran.** " + ("The queue was long, so this night gave way." if gave_way else "That is a fault of the night."), ""]
         return "\n".join(lines) + "\n", not gave_way
     missing = sorted(set(range(expected)) - seen)
@@ -484,6 +496,7 @@ def main(argv=None):
     f.add_argument("--rattle", required=True, type=Path)
     f.add_argument("--index", required=True, type=int)
     f.add_argument("--out", required=True)
+    f.add_argument("--main", action="store_true", help="the build is main's compiler: its own seeds, shards 0 to 3")
     f.add_argument("--date")
     f.add_argument("--minutes", type=float, default=50)
     f.add_argument("--chunk", type=int, default=CHUNK)
@@ -496,6 +509,7 @@ def main(argv=None):
     s.add_argument("folder")
     s.add_argument("--release", default="")
     s.add_argument("--results", default="")
+    s.add_argument("--main", action="store_true")
     z = sub.add_parser("seeds")
     z.add_argument("--date")
     z.add_argument("--github-output")
@@ -521,7 +535,7 @@ def main(argv=None):
         print(json.dumps(result))
         return status
     if a.cmd == "fuzz-sum":
-        text, red = fuzz_sum(a.folder, a.release, a.results)
+        text, red = fuzz_sum(a.folder, a.release, a.results, main=a.main)
         sys.stdout.write(text)
         return 1 if red else 0
     date = datetime.date.fromisoformat(a.date) if a.date else today()

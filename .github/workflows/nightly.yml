@@ -38,8 +38,8 @@ jobs:
         with:
           sparse-checkout: tools/ci
           persist-credentials: false
-      # The scheduled night always runs. It takes at most 14 of the 20 jobs of the plan (4 each for the tests, the proofs and the
-      # planted bugs, by max-parallel, one for `unproved` and one for the kit), so pull requests keep at least 6. A night started by hand first looks whether a pull request that
+      # The scheduled night always runs. It takes at most 15 of the 20 jobs of the plan (4 each for the tests, the proofs and the
+      # planted bugs, by max-parallel, one each for `unproved`, the kit and `compat`), so pull requests keep at least 5. A night started by hand first looks whether a pull request that
       # touches rattle/ or antt/ is running (or whether GitHub cannot say), and then ENDS RED instead of starting: a green run
       # would count as "checked" for this commit, and the scheduled night would skip it. It comes BEFORE `ask`: a step that stops the job
       # leaves no `changed` output, and `report` starts only on `changed == 'true'` (the output of a failed job is still read).
@@ -95,6 +95,13 @@ jobs:
         with:
           tools: .
           save: "true"
+      # the AnTT of stage 0, which the job `compat` prints the statements of its programs with
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rattle-antt
+          path: rattle/build/cargo/release/antt
+          retention-days: 3
+          if-no-files-found: error
 
   # Every Bazel test builds its program with proofs, or as a proved one is built. This builds each as `rattle build --unproved` does, with the
   # checks at run time and with `--unchecked`, and compares the two (docs/ci.md, "The nightly run").
@@ -176,13 +183,13 @@ jobs:
           name: prove-kit
           path: ${{ runner.temp }}/kit.tar.zst
           compression-level: 0
-          retention-days: 1
+          retention-days: 3
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: prove-kit-check
           path: .github/scripts/prove_package.py
-          retention-days: 1
+          retention-days: 3
           if-no-files-found: error
 
   # Does `cargo-rattle prove` give the right answers with that kit? No checkout here: the script and the answers that it wants come apart
@@ -231,6 +238,116 @@ jobs:
           { echo '```'; cat "$RUNNER_TEMP/said"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit "$answer"
 
+  # Old programs with this night's compiler, library and proof kit: what 0.1.0 built has to stay built.
+  #   1. the programs of rattle/tests/compatibility as the release has them, with its records (compat_night.py judges), and those
+  #      that the tree has added since
+  #   2. the programs of rattle/examples/programs as the release has them: test, prove, run and the recorded output
+  #   3. rattle/tests/known_faults/check.py: every answer as answers.json of this tree says
+  # All of it runs in a container with no network: some programs are other people's, and some have undefined behavior on purpose.
+  # A missing artifact, tag or image is red too, with `not run:`, so that the commit does not count as checked.
+  compat:
+    name: old programs with the compiler of main
+    needs: [changed, compiler, kit, prove-kit]
+    if: ${{ !cancelled() && needs.prove-kit.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      # the image of `prove-kit`
+      PYTHON: python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # the commit of the tag v0.1.0: its programs and records cannot be edited by a later change
+      - id: sources
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: df87be9e853fe0140a8286f93207a58004025fd7
+          path: released
+          persist-credentials: false
+      - id: kit
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: prove-kit
+          path: ${{ runner.temp }}/compat-kit
+      - id: antt
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rattle-antt
+          path: ${{ runner.temp }}/antt
+      - id: image
+        shell: bash
+        run: |
+          for place in public.ecr.aws/docker/library mirror.gcr.io/library docker.io/library; do
+            if docker pull --quiet "$place/$PYTHON"; then echo "image=$place/$PYTHON" >> "$GITHUB_OUTPUT"; break; fi
+          done
+      - id: ready
+        shell: bash
+        env:
+          KIT: ${{ steps.kit.outcome }}
+          ANTT: ${{ steps.antt.outcome }}
+          SOURCES: ${{ steps.sources.outcome }}
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          why=""
+          if [ "$KIT" != success ] || [ "$ANTT" != success ]; then why="cache: the kit or the AnTT that this run stored could not be had"
+          elif [ "$SOURCES" != success ]; then why="network: the release that the programs are read from could not be fetched"
+          elif [ -z "$IMAGE" ]; then why="network: no registry gave the image"
+          fi
+          if [ -n "$why" ]; then
+            echo "::error::not run: $why. No promise was judged."
+            echo "**not run: $why.** No promise was judged." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - name: Old programs, and the known faults
+        shell: bash
+        env:
+          SHA256: ${{ needs.kit.outputs.sha256 }}
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          echo "$SHA256  $RUNNER_TEMP/compat-kit/kit.tar.zst" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/package" "$RUNNER_TEMP/out"
+          zstd -dc "$RUNNER_TEMP/compat-kit/kit.tar.zst" | tar -C "$RUNNER_TEMP/package" -xf -
+          install -m 755 "$RUNNER_TEMP/antt/antt" "$RUNNER_TEMP/package/rattle-x86_64-linux/antt"
+          package=/package/rattle-x86_64-linux
+          released=released/rattle/tests/compatibility
+          box() {
+            docker run --rm --cap-drop ALL --network none --security-opt no-new-privileges --pids-limit 4096 -u "$(id -u):$(id -g)" -e HOME=/tmp \
+              -e "RATTLE_COMPILER=$package" -v "$RUNNER_TEMP/package:/package:ro" -v "$GITHUB_WORKSPACE:/work:ro" -v "$RUNNER_TEMP/out:/out" "$IMAGE" "$@"
+          }
+          wrong=0
+          # compatibility.py fails on every difference and prints them; compat_night.py decides which are red and what is shown
+          compatibility() {
+            box python3 -B "/work/$released/compatibility.py" --package "$package" --sources /work/released -j 4 "$@" \
+              > "$RUNNER_TEMP/out/compatibility.log" 2>&1 || echo "compatibility.py ended with $?"
+          }
+          compatibility --json /out/results.json
+          python3 -B tools/ci/compat_night.py --results "$RUNNER_TEMP/out/results.json" --corpus "$released" --summary "$GITHUB_STEP_SUMMARY" || wrong=1
+          if [ -f rattle/tests/compatibility/programs.json ]; then
+            added=$(python3 -B tools/ci/compat_night.py --corpus rattle/tests/compatibility --not-in "$released" --list)
+            if [ -n "$added" ]; then
+              only=()
+              for name in $added; do only+=(--only "$name"); done
+              # what the tree has added is read from the tree: the last --sources counts
+              compatibility --sources /work --corpus /work/rattle/tests/compatibility "${only[@]}" --json /out/added.json
+              python3 -B tools/ci/compat_night.py --results "$RUNNER_TEMP/out/added.json" --corpus rattle/tests/compatibility --not-in "$released" \
+                --summary "$GITHUB_STEP_SUMMARY" || wrong=1
+            fi
+          fi
+          result() { echo "$1: $2" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          if box python3 -B -m unittest discover -v -s /work/released/rattle/examples/programs -k test_each_program_tests_proves_and_prints; then
+            result "examples/programs of 0.1.0" passed
+          else result "examples/programs of 0.1.0" FAILED; wrong=1; fi
+          if box python3 -B /work/rattle/tests/known_faults/check.py --rattle "$package/rattle" --std "$package/std" --jobs 4; then
+            result "known faults" "as recorded"
+          else result "known faults" "CHANGED"; wrong=1; fi
+          exit "$wrong"
+
   select:
     name: the targets of the night
     needs: [changed, compiler]
@@ -264,7 +381,7 @@ jobs:
         with:
           name: rattle-shards
           path: ${{ runner.temp }}/shards/shards.json
-          retention-days: 1
+          retention-days: 3
           if-no-files-found: error
 
   tests:
@@ -561,7 +678,7 @@ jobs:
   # One issue for the night: opened when it is red, commented while it stays red, closed when it is green again.
   report:
     name: tell people when the night is red
-    needs: [changed, variants, compiler, unproved, kit, prove-kit, select, tests, antt-long, proofs, stack-plan, stack-controls, lean, durations]
+    needs: [changed, variants, compiler, compat, unproved, kit, prove-kit, select, tests, antt-long, proofs, stack-plan, stack-controls, lean, durations]
     if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.changed.outputs.changed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -45,6 +45,9 @@ import tempfile
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import flaky  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 KEY_VARIABLE = "BUILDBUDDY_API_KEY"
 HOST = "remote.buildbuddy.io"
@@ -64,6 +67,7 @@ WARNED = re.compile(r"^WARNING: Remote (Cache|Execution)", re.M)
 # The counts of Bazel's line "N processes: ...". With FRESH_FLAGS there is no such hit.
 CACHED = re.compile(r"\b[1-9][0-9]* (remote|disk) cache hit")
 UNAVAILABLE_CODES = {32, 34, 36, 37}
+FLAKY = re.compile(r"^(//\S+)[ \t]+FLAKY\b", re.M)  # Bazel's summary line of a test that passed on its second try
 NO_TESTS = 4  # Bazel's status when the build passed and no target was a test
 FORBIDDEN_FLAGS = ("--build_event", "--bes_", "--remote_header", "--remote_cache_header", "--remote_exec_header",
                    "--remote_downloader_header", "--experimental_build_event", "--execution_log")
@@ -72,7 +76,7 @@ BAZEL_FLAGS = ["--config=buildbuddy"]
 # rc files and --config, so these win. Tests are actions too (mnemonic TestRunner), as are those that build their inputs.
 FRESH_FLAGS = ["--noremote_accept_cached", "--modify_execution_info=.*=+no-remote-cache", "--disk_cache="]
 FRESH_STARTUP = ["--noexperimental_remote_repo_contents_cache"]
-TEST_FLAGS = ["--define", "checked=off", "--keep_going", "--flaky_test_attempts=2", "--test_output=errors"]
+TEST_FLAGS = ["--define", "checked=off", "--keep_going", *flaky.flags(), "--test_output=errors"]
 BUILD_FLAGS = ["--define", "checked=off", "--keep_going", "--norun_validations"]
 
 
@@ -284,6 +288,9 @@ def run(a, bazel_call=None, now=time.monotonic):
             text += more
         outcome, why = verdict(status, text)
         state.update(outcome=outcome, reason=why)
+        again = sorted(set(FLAKY.findall(text)))
+        if again:
+            state["notes"].append(flaky.note(again))
 
     try:
         body()

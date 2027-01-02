@@ -1,0 +1,4 @@
+# Copyright 2027 Rattle Foundation contributors
+# SPDX-License-Identifier: Apache-2.0
+# The tests that Bazel may try a second time (tools/ci/flaky.py): `//package:test  # why`, at most 10. Every other test that
+# fails once is a failure. A listed test still runs and its failure on both tries still counts.

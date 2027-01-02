@@ -576,6 +576,17 @@ That takes minutes (about 4 on 16 cores, and about 10 GB of disk in `target/`).
 A step that fails, or ends with no output, stops the proof; `Proved` is printed only after every step has run.
 `--check-kit` only checks the kit's files.
 
+A "yes" also takes for granted what [the threat model](../../rattle/docs/THREAT_MODEL.md#what-is-trusted) lists, and
+`--recheck` changes nothing about that: that the contracts of the standard library say what it does, that the model of
+x86-64 and Linux is right, that `rattle` reads your source and contracts as you mean them (the proof is about MIR, its
+intermediate code, and [some programs are known to be translated wrongly](../../rattle/docs/THREAT_MODEL.md#known-bugs-in-the-front-end)),
+that `rattle` itself was built well, and that `cargo-rattle` passes its answer on. The contract of each foreign function
+that a crate declares is an axiom, and one that is false voids every guarantee. Your own contracts are yours to read:
+`Proved` says that the code meets them, not that they say enough.
+
+With 0.1.0, `--recheck` of a package from `cargo rattle new` took 10 to 11 minutes on 4 cores, where `prove` took 6 to 7
+seconds. It left 9.6 GB in `target/`, and a second run took as long as the first.
+
 **Loop invariants that you don't write.** `cargo rattle prove --fill` helps where a proof stops at a loop and
 `proofs/` is still one `Lib.antt` with the line that `new` writes (with any other line, a comment too, it writes
 nothing). It runs `prove` on copies of the package with guessed invariants (what the loop has left of its list, the

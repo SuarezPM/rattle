@@ -18,12 +18,17 @@ When a run fails, its summary page lists each failed step with the one command t
 |---|---|---|
 | plan | which crates, packages and models the change can affect (`tools/ci/plan.py`), from the dependency graph; anything it cannot place selects everything | seconds |
 | 1 | formatting, clippy for the affected crates, repository checks (names, links, Windows paths, secrets, project documents), workflow lint (actionlint, zizmor, `tools/ci/workflow_rules.py`), unit tests of the scripts, the tests of the affected stack crates and of the quick antt crates | about 5 minutes |
-| 2 | only after stage 1 passed, only for the paths concerned: the remaining antt tests in shards of equal measured time, the release build and `antt check lib` (with the proofs in `stack/postgres/src/framing` and `rattle/benchmarks/everyday/spec-checks`, so a change to that crate or that folder selects them too), the planted bugs (`stack/controls.py`) of the stack crates the change reaches, the x86 runner tests | 5 to 15 minutes |
-| 2, Rattle | only once a compiler is pinned (below), only for the Bazel packages and Lean models the change reaches: `rattle-select` asks Bazel which tests and proofs the change reaches, `rattle-tests` runs the tests in shards of even time, `rattle-proofs` the compiler's own proofs after them (with a heavy shard and six others or more, `rattle-libraries` proves `library/core` and `library/std` once, and the tests and the `rattle-proofs-rest` shards wait for its disk cache, an artifact of the same run; the heavy shard does not wait), `rattle-compiler` builds the compiler from the change when the change is to the compiler, `lean` builds each model whose folder changed | 5 to 120 minutes (estimates) |
+| 2 | only after stage 1 passed, only for the paths concerned: the remaining antt tests in shards of equal measured time, the release build and `antt check lib` (with the proofs in `stack/postgres/src/framing` and `rattle/benchmarks/everyday/spec-checks`, so a change to that crate or that folder selects them too; all of `antt/mathlib` when it, `antt/lib`, the shelves it reads or `stack/crypto/x25519/specs` change (`antt-mathlib`, some 25 minutes), the planted errors of `rattle/logic/linux/disk` and the AnTT files of `win-model`, `tools/ci/extra_proofs.py`), the planted bugs (`stack/controls.py`) of the stack crates the change reaches, the x86 runner tests | 5 to 30 minutes |
+| 2, Rattle | only once a compiler is pinned (below), only for the Bazel packages and Lean models the change reaches: `rattle-select` asks Bazel which tests and proofs the change reaches, `rattle-tests` runs the tests in shards of even time, `rattle-proofs` the compiler's own proofs after them (with a heavy shard and six others or more, `rattle-libraries` proves `library/core` and `library/std` once, and the tests and the `rattle-proofs-rest` shards wait for its disk cache, an artifact of the same run; the heavy shard does not wait), `rattle-compiler` builds the compiler from the change when the change is to the compiler, `stack-rattle` builds and tests the reached `stack/` crates with that compiler (`tools/ci/stack_rattle.py`: `stack/rattle.sh`, then `cargo rattle test` in each crate, where only what fails and did not fail in the base counts; then `rattle_format`, built with that compiler, runs the formatter tests of cargo-rattle; a change to `cargo-rattle`, the formatter or `bootstrap/steps.sh` runs every crate), `lean` builds each model whose folder changed | 5 to 120 minutes (estimates) |
 | `ci-ok` | one of the required checks, the one that sums up `ci.yml`. Green only if every job the plan required succeeded. A required job that was skipped or cancelled fails it | seconds |
 | `description` | the pull request text: `## Soundness` for the trusted base, the model declaration, no key or token in a commit | seconds |
 
 A draft pull request runs stage 1 only. Marking it ready starts stage 2.
+
+**After a merge** `ci.yml` runs on `main` too, on every push: the jobs that the plan selects for everything that came since the
+newest green run of this kind (`tools/ci/lanes.py since`). Without one, everything is selected; if GitHub does not say which it was, the run is red. One such run goes at a time, and of the pushes that
+come meanwhile only the newest waits, which then judges all of them. A red run leaves the base where it is, so what made it red
+is judged again until it is green. Bazel targets that do not fit the shards are said and left to the night.
 
 ### Measured
 
@@ -44,7 +49,7 @@ Stage 1 answers in about 9 minutes with a cold cache (a warm one is not measured
 
 ### Caches
 
-Only a run on `main` can save a cache that other runs read, so `.github/workflows/cache.yml` builds AnTT on every push to `main` (and weekly, because GitHub drops a cache that nothing has read for 7 days) and saves it under the keys that `ci.yml` restores: `antt-release`, `antt-test` and `antt-check`. A push to `main` is never cancelled by a later one; the later run waits, and of several waiting runs only the newest starts. `ci.yml` only restores: its `save-if` is true on `main` only, and it does not run there, so a pull request, a fork's too, writes no cache that `main` or another pull request could read. Until the first run of `cache.yml` has finished on `main`, every run builds AnTT from nothing (about 16 minutes for the release build alone). The caches of the three keys share the 10 GB of the repository with the caches of other workflows; GitHub removes the least recently used first, and `Swatinem/rust-cache` keeps only what it can reuse (no sources of the workspace itself). The size of each cache is not measured yet; the log of `cache.yml` shows it after the first run.
+Only a run on `main` can save a cache that other runs read, so `.github/workflows/cache.yml` builds AnTT on every push to `main` (and weekly, because GitHub drops a cache that nothing has read for 7 days) and saves it under the keys that `ci.yml` restores: `antt-release`, `antt-test` and `antt-check`. A push to `main` is never cancelled by a later one; the later run waits, and of several waiting runs only the newest starts. `ci.yml` only restores: its `save-if` is true on `main` only, and it does not run there, so a pull request, a fork's too, writes no cache that `main` or another pull request could read. Until the first run of `cache.yml` has finished on `main`, every run builds AnTT from nothing (about 16 minutes for the release build alone). The caches of the three keys share the 10 GB of the repository with the caches of other workflows; GitHub removes the least recently used first, and `Swatinem/rust-cache` keeps only what it can reuse (no sources of the workspace itself). The scans of CodeQL store nothing there: the databases that a scan of `main` used to save for pull requests were 9.3 of 10.7 GB on 2 January 2027 (81 entries), so a pull request now scans its Python in full, some two minutes longer. The compiler of `main` was 1.2 GB (26 entries), the caches of the Rust builds 0.2 GB.
 
 ## The merge queue
 
@@ -59,7 +64,7 @@ Nobody merges `main` into a branch to keep it current, and a merge does not star
 ## Rules every workflow keeps (`tools/ci/workflow_rules.py`)
 
 Every action is pinned to a full commit; `permissions: {}` at the top; no write permission except where named; no
-`pull_request_target` or `workflow_run`; no secret and no self-hosted runner in a workflow a pull request starts (one exception, below: the key of BuildBuddy);
+`pull_request_target` or `workflow_run`; no secret in a workflow a pull request starts (one exception, below: the key of BuildBuddy); only GitHub's free standard runners, each named in `RUNNERS` (no self-hosted or larger one, no label made at run time);
 a time limit on every job; a concurrency group on every workflow; `persist-credentials: false` on every checkout;
 no text a pull request author chose inside a script. The plan and the gate are taken from the base of the change, so
 a change cannot loosen the rule that judges it.
@@ -451,7 +456,7 @@ maintainers. Signing the zip, and a release page that takes its Windows file fro
 package at a time (below). `platforms.yml`
 (AnTT on Linux arm64, macOS and Windows, and the tests of `stack/` and of `cargo-rattle` on macOS and Windows) and `stack-cloud.yml` (the notes container on x86-64 and arm64) run nightly in the same way, and on
 a pull request only if it changes their own files. A red lane that counts opens or updates one issue, titled `CI lane red: NAME`,
-with the label `ci-red`; the run that is green again closes it (`tools/ci/lanes.py`). The builds of AnTT on Windows are
+with the label `ci-red`; the run that is green again closes it (`tools/ci/lanes.py`). The nights with random input (`nightly-fuzz`, `nightly-stack-fuzz`, `nightly-packages`) open or update such an issue too, but it names only the run and the failed jobs, never a program, seed or finding, and a maintainer closes it: a later green run tries other input. The builds of AnTT on Windows are
 experimental and open no issue; the tests of `stack/` and `cargo-rattle` there do. The job that writes issues has `issues: write` and nothing else, and does not run for a pull request.
 
 The job `variants` runs the groups of the library's variants that `rattle/tests/programs/variants.sh` does not run by
@@ -470,6 +475,11 @@ the compiler of this night, makes the proof kit of it (`stack/cargo-rattle/make-
 with the one that `kit` said, and runs the script in a container with no network and the package mounted read-only. The cases are those of
 `prove-package.yml`; the planted faults run only there. It shows a broken kit or an answer that turned, and not that the checker is sound. A
 release is packed by a script that is not in the repository yet, so this package has only the parts that `prove` reads.
+
+The job `compat` runs old programs with the night's compiler, library and proof kit, in a container with no network: the set that every
+0.1.x must build, run and prove, with its records, both from the commit of `v0.1.0` (`tools/ci/compat_night.py` judges; programs that the
+tree adds to `rattle/tests/compatibility` run too); `rattle/examples/programs` of that commit (test, prove, run, output); and
+`rattle/tests/known_faults/check.py` with the tree's `answers.json`. A program that no longer passes, or a changed answer, makes the night red.
 
 The job `antt-long` of the night runs the tests that AnTT's landing gate leaves out as too long: the programs of `LANDING_SKIP` in
 `antt/devloop.sh` and the names in `antt/tools/par-tests/landing-skip-tests.txt`. `tools/ci/antt_long.py` reads both lists when it runs, so a
@@ -507,6 +517,10 @@ is what it is for. This shows a broken kit or an answer that turned, and not tha
 The steps that every job repeated are composite actions in `.github/actions/`: `setup` (Python, the pinned Rust toolchain,
 the cache that only `main` writes), `bazel` (pinned Bazel, a compiler), `compiler` (builds it) and `lean` (the pinned Lean
 release). `workflow_rules.py` reads them as well: pins, `persist-credentials`, no input inside a script, a `shell:` on every step.
+
+Bazel tries a test a second time only if `tools/ci/flaky_tests.txt` lists it, with why (at most 10; `tools/ci/flaky.py`). A listed test that needed the second try is named in the step summary, also when the run is green. The list is read from the base of the change.
+
+When a pull request is closed or merged, `cancel-closed.yml` cancels its unfinished run of `ci.yml`, with no token. It is one job for that one workflow: every further group would take one more runner for each closed pull request.
 
 ## What a job checks out
 
@@ -552,8 +566,9 @@ kind) hold everything.
 
 `not_run` in the plan, printed by the summary and by `ci-ok`, names what a change reaches and no job runs: Rattle's proofs when no
 compiler is pinned, everything of Rattle and the Lean models in the merge queue, and the proofs that a change to `antt/` or
-`x86-model/` reaches (`tools/proofs/reach.py` says every proof) or that a change to any file of `stack/http`, `stack/crypto` or `stack/x509`
-reaches (the proofs of that workspace: every file belongs to one of its Bazel packages). A run of all of them is the nightly run's.
+`x86-model/` reaches (`tools/proofs/reach.py` says every proof). A run of all of them is the nightly run's. A change to what the proofs
+of `stack/http`, `stack/crypto` or `stack/x509` are made of (`.rt`, `.antt` and the build files; `STACK_PROOFS` in `plan.py`) selects the
+Rattle jobs, which prove what it reaches, `//cost` of `stack/http` among it.
 A night that was started for a commit and ran no job of Rattle's while a compiler is pinned is red, and so is its run.
 The `stack/` jobs build with the `rustc` that the runner image carries, not with a pinned release: `stack/` has no toolchain file,
 and the version that builds it cleanly is not recorded anywhere yet. A new Rust release can therefore turn a `stack/` job red
@@ -602,11 +617,13 @@ A job may run 6 hours. An organization on the Team plan may run 60 jobs at once,
 
 | Workflow | When | Jobs | What |
 |---|---|---|---|
-| `nightly-fuzz.yml` | every night, 01:23 UTC (02:23 in Berlin in winter, 03:23 in summer), and by hand | 12 on Linux, 3 on Windows, 50 minutes of work each | `tools/fuzz` against rustc with the newest published release; plain and -O3 builds, one program in eight also -O3 --whole-program |
+| `nightly-fuzz.yml` | every night, 01:23 UTC (02:23 in Berlin in winter, 03:23 in summer), and by hand | 12 on Linux, 3 on Windows, and 4 on Linux with `main`'s compiler, 50 minutes of work each | `tools/fuzz` against rustc with the newest published release and with the compiler of `main`; plain and -O3 builds, one program in eight also -O3 --whole-program |
 | `nightly-stack-fuzz.yml` | every night, 02:11 UTC, and by hand | 1 on Linux, 50 minutes of work | the fuzz targets of `stack/` (its `fuzz` folders) with rustc and libFuzzer, without our compiler |
 | `nightly-packages.yml` | Sunday 00:41 UTC, and by hand | 1 to fetch, 20 to check, build and prove, 1 to report | every newest package of the public index |
 
 **Fuzz.** The date picks the programs: shard `i` of a night starts at seed `(days since 2026-01-01 * 15 + i) * 100000`, so no night and no shard repeats another's programs, and the same date and shard give the same programs (`python3 tools/ci/free_night.py seeds --date YYYY-MM-DD` lists the first seed of each; a hand start takes a `date` to repeat a night). A shard builds chunks of 8 seeds with `tools/fuzz/run.py`, every fourth with `-O3`, until 50 minutes are used, and writes how many it compared. A difference or a compiler crash makes the shard and the run red and is named in the summary with the range of its seeds. The program is not kept as an artifact and the log does not show it: a difference in a build with proofs may be a fault of the proof checker, and those are handled privately first (`SECURITY.md`); whoever maintains the night makes the program again at home from the seed. A program that rustc itself refuses is a fault of the generator: it is listed with its seed in the summary and is not red. The summary of the run says how many programs and builds were compared.
+
+**Fuzz of `main`.** Linux shards 0 to 3 run a second time with the compiler that `main` built: the cache entry for exactly the trees of the night's commit (`tools/ci/compiler.py key`; no entry is a red shard), packed with `build.sh`, a standard library made on the spot and the library's sources. Its seeds are the upper half of the shard's range (`free_night.py fuzz-shard --main`), so it builds other programs than the release's shard, and `summary-main` adds up its four results. A difference is handled like one of the release. Windows is not covered: `main` stores no Windows compiler.
 
 **Fuzz of the stack.** `tools/ci/stack_fuzz_night.py` runs every target below `stack/`, four at once, for an equal share of the 50 minutes. It finds them by itself (`--list` names them): a new file with `LLVMFuzzerTestOneInput` in a `fuzz` folder is in the next night, and a folder that cannot run is an error. A crash, a hang, too much memory or a target that ran no input makes the run red, and the summary names the target. The input and what the target printed are not shown, since they may be a security hole (`SECURITY.md`): look for the input at home with the command that the summary gives. The corpus goes from night to night in a cache. Whoever can open a pull request can read a cache, so an input that libFuzzer names as failing isn't saved in it, nor is what that target's corpus gained in the same night. An input that passed before and fails after a change of the parser can still be in the cache of an earlier night.
 

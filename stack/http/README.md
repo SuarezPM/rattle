@@ -150,6 +150,4 @@ reads as it does in one.
 | Target | Run |
 |---|---|
 | `request` | 20 minutes, 41 million inputs, nothing found (Colab, 2 vCPUs of an Intel Xeon at 2.20 GHz) |
-| `chunked` | **no complete run yet**: a run cut short on the same kind of machine had read 11 million inputs without a crash |
-
-rustc 1.100.1 crashes with the coverage flags of `run.sh`; `RUSTUP_TOOLCHAIN=1.90.0` works.
+| `chunked` | 20 minutes, 144.6 million inputs, nothing found (a runner of GitHub, 4 vCPUs of an AMD EPYC 7763, rustc 1.100.1, clang 18.1.3) |

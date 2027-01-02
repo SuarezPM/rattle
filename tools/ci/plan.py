@@ -30,6 +30,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import compiler  # noqa: E402
+import readers  # noqa: E402
 import controls  # noqa: E402
 import stack_scope  # noqa: E402
 import shards  # noqa: E402
@@ -74,10 +75,13 @@ ANTT_POSTGRES = re.compile(r"^stack/postgres/(?!.*\.md$)")
 ANTT_RECHECKED = re.compile(r"^(?:\.github/scripts/recheck_proved\.sh$|(?:x86-model|rattle/(?:logic|reference|compiler/backend|bootstrap/proof|bootstrap/mounts))/(?!.*\.md$)|rattle/bootstrap/steps\.sh$|rattle/(?:compiler/(?:base|limits|lemmas/std)|library/std)/(?:specs|lemmas)/(?!.*\.md$))")
 # The second-spec checks under rattle/benchmarks/everyday/: the AnTT job checks them with the release checker. Prose does not.
 ANTT_SPEC_CHECKS = re.compile(r"^rattle/benchmarks/everyday/spec-checks/(?!.*\.md$)")
-# Paths that reach proofs (tools/proofs/reach.py: antt builds the checker that every proof runs, the models are read by a
-# repository rule, and every file of a stack workspace belongs to one of its Bazel packages, whose proofs are then reached)
-# and for which no Bazel job is selected: said in `not_run`. test_plan.py compares this with reach.py on the files of the tree.
-LEFT_OUT = re.compile(r"^(antt/|x86-model/|stack/(http|crypto|x509)/)")
+# What the proofs of a stack workspace are made of (each rattle_library there takes only `.rt` sources). A change to one selects
+# the Bazel jobs, and bazel_select.py then asks tools/proofs/reach.py which proofs it reaches, `//cost` of stack/http among
+# them. Rust sources, which no proof reads, stay with the stack jobs.
+STACK_PROOFS = re.compile(r"^stack/(http|crypto|x509)/(.*(\.rt|\.antt|/antt-project\.json|/BUILD\.bazel)|BUILD\.bazel|MODULE\.bazel(\.lock)?|\.bazelrc|\.bazelversion)$")
+# Paths that reach proofs (tools/proofs/reach.py: antt builds the checker that every proof runs, and the models are read by a
+# repository rule) and for which no Bazel job is selected: said in `not_run`.
+LEFT_OUT = re.compile(r"^(antt/|x86-model/)")
 RATTLE_DOCS = re.compile(r"^rattle/(docs/|[^/]*\.md$|LICENSE|NOTICE)")
 # What the compiler's executable is made of is decided by compiler.is_input (the same rule stamps main's compiler): a change
 # to it needs a compiler built from the change (job `rattle-compiler`, 35 to 48 minutes on a runner, beside the shards),
@@ -140,6 +144,15 @@ def bazel_package(path, root=ROOT):
         d = d.parent
     return None
 
+# The AnTT library mathlib and everything its files are read from (antt/lib and the shelves of antt/third_party that its
+# links lead to, and the specs that x25519/rfc7748/src links to): the job `antt-mathlib`, some 25 minutes. A change to the
+# checker alone does not run it.
+MATHLIB = re.compile(r"^(antt/(mathlib|lib|third_party)/(?!.*\.md$)|stack/crypto/x25519/specs/)")
+
+# What the crates of stack/ are built and run with under Rattle, besides themselves: a change here runs all of them in the
+# job `stack-rattle`, also when no crate changed (so that no stack job of rustc runs).
+RATTLE_TOOLS = re.compile(r"^(stack/cargo-rattle/cargo-rattle|rattle/tools/format/(?!.*\.md$).*|rattle/bootstrap/steps\.sh)$")
+
 
 class Plan:
     """Collects what the changed paths select."""
@@ -161,8 +174,11 @@ class Plan:
         self.postgres = False          # the PostgreSQL crate, and so its framing proof, changed
         self.spec_checks = False       # the second-spec checks under rattle/benchmarks/everyday/ changed
         self.rechecked = False         # proofs that the proved kernel rechecks changed
+        self.win_antt = False          # the AnTT files of win-model changed
         self.antt_any = False
         self.stack_files = []
+        self.rattle_tools = False
+        self.mathlib = False
         self.bazel_pkgs = set()
         self.bazel_all = False
         self.compiler_inputs = False
@@ -197,8 +213,16 @@ class Plan:
         if path.startswith("tools/"):
             self.scripts = True
             return self.note(path, "scripts")
+        if MATHLIB.match(path):
+            self.mathlib = True
+        if path.endswith(".md") and path.startswith(("antt/", "stack/")) and not ANTT_DOCS.match(path) and not ANTT_BUILD.match(path):
+            read = self.readers.of(path)
+            if read is not None:
+                return self.add_prose(path, *read)
         if path.startswith("antt/"):
             return self.add_antt(path)
+        if RATTLE_TOOLS.match(path):
+            self.rattle_tools = True
         if path.startswith("stack/"):
             if path == "stack/controls.py" and self.controls_rows is not None:
                 self.rows_changed = bool(self.controls_rows)
@@ -206,6 +230,8 @@ class Plan:
             if self.stack_quiet(path):
                 return self.note(path, "stack, outside every crate and control (its own tests run in the first stage)")
             self.stack_files.append(path)
+            if STACK_PROOFS.match(path):
+                self.bazel_pkgs.add(path.rpartition("/")[0])
             if ANTT_POSTGRES.match(path):
                 self.postgres = True
             return self.note(path, "stack")
@@ -223,6 +249,20 @@ class Plan:
         self.unknown.append(path)
         self.full.append(f"no rule for {path}")
         self.note(path, "unknown")
+
+    def add_prose(self, path, crates, stack):
+        """A Markdown file selects the crates that read it (readers.py) and nothing else."""
+        self.docs = True
+        self.antt_changed |= crates
+        self.stack_files += sorted(stack)
+        who = sorted(crates) + sorted(stack)
+        self.note(path, "prose, read by " + ", ".join(who) if who else "prose that no crate reads")
+
+    @property
+    def readers(self):
+        if not hasattr(self, "_readers"):
+            self._readers = readers.Readers(self.root, self.graph, self.stack_graph, crate_of)
+        return self._readers
 
     def add_antt(self, path):
         if ANTT_BUILD.match(path):
@@ -304,6 +344,8 @@ class Plan:
             self.docs = True
             return self.note(path, "model docs")
         self.lean.add(model)
+        if model == "win-model" and "/antt/" in path:
+            self.win_antt = True
         if path.startswith("x86-model/x86/lean/"):
             self.lean.add("win-model")  # win-call imports it
         self.note(path, f"lean model {model}" + (f" ({name})" if name else ""))
@@ -327,21 +369,24 @@ class Plan:
         slow = [c for c in crates if c not in fast]
         run = bool(crates) or self.antt_any or self.antt_lib or bool(self.full)
         return {"run": run, "all": bool(self.antt_all or self.full), "crates": crates, "fast": sorted(fast), "slow": sorted(slow),
-                "lib": bool(self.antt_lib or self.mounts or self.postgres or self.spec_checks or self.rechecked or self.full), "seconds": round(sum(sec(c) for c in crates))}
+                "lib": bool(self.antt_lib or self.mounts or self.postgres or self.spec_checks or self.rechecked or self.win_antt or self.full),
+                "mathlib": bool(self.mathlib or self.full), "seconds": round(sum(sec(c) for c in crates))}
 
     def stack(self, everything):
         """Which stack crates to test, whether controls run, on how many parts."""
         touched = bool(self.stack_files) or self.rows_changed or everything
         if not touched:
-            return {"run": False, "all": False, "tests": [], "crates": [], "controls": False, "parts": [1]}
+            return {"run": False, "all": False, "tests": [], "crates": [], "controls": False, "parts": [1],
+                    "rattle": self.rattle_tools, "rattle_tests": []}
         sec = self.timings.get("stack", {}).get("seconds_per_control", stack_scope.SECONDS_PER_CONTROL)
         per_part = max(1, int(stack_scope.PART_SECONDS / sec))
         extra = self.controls_rows or ()
         reach = None if everything else stack_scope.scope(self.stack_files, self.stack_graph, extra)
         names, run, parts = stack_scope.plan(self.stack_files, self.stack_graph, self.per_crate,
                                              everything=everything, per_part=per_part, extra=extra)
-        return {"run": True, "all": reach is None, "tests": [] if reach is None else sorted(reach),
-                "crates": names, "controls": bool(run), "parts": parts}
+        tests = [] if reach is None else sorted(reach)
+        return {"run": True, "all": reach is None, "tests": tests, "crates": names, "controls": bool(run), "parts": parts,
+                "rattle": True, "rattle_tests": [] if self.rattle_tools else tests}
 
     def result(self, event):
         everything = bool(self.full)
@@ -373,7 +418,7 @@ ALWAYS = ["plan", "stage1-repo", "stage1-workflows", "stage1-scripts"]
 
 
 # Needed only once a pull request is ready for review: a draft cannot be merged anyway.
-HEAVY = {"antt-shards", "antt-proofs", "stack-controls", "x86-run", "rattle-select", "rattle-compiler", "rattle-tests", "rattle-proofs", "lean"}
+HEAVY = {"antt-shards", "antt-proofs", "antt-mathlib", "stack-controls", "stack-rattle", "x86-run", "rattle-select", "rattle-compiler", "rattle-tests", "rattle-proofs", "lean"}
 
 
 def required_jobs(plan, event, draft=False):
@@ -388,6 +433,8 @@ def required_jobs(plan, event, draft=False):
         jobs += ["antt-shards"]
     if a["lib"]:
         jobs += ["antt-proofs"]
+    if a["mathlib"]:
+        jobs += ["antt-mathlib"]
     if s["run"]:
         jobs += ["stack-tests"]
     if s["controls"]:
@@ -402,6 +449,8 @@ def required_jobs(plan, event, draft=False):
         jobs += ["rattle-select", "rattle-tests", "rattle-proofs"]
     if plan["bazel"]["compiler"] and plan["bazel"]["enabled"] and event != "merge_group":
         jobs += ["rattle-compiler"]    # also for a change that selects no Bazel target: antt/ is linked into the compiler
+    if s["rattle"] and plan["bazel"]["enabled"] and event != "merge_group":
+        jobs += ["stack-rattle"]       # with main's compiler, or the one that rattle-compiler builds in this run
     if plan["lean"] and event != "merge_group":
         jobs += ["lean"]
     if event == "merge_group":
@@ -416,9 +465,11 @@ def not_run(plan, event):
     b = plan["bazel"]
     if b["run"] and not b["enabled"]:
         out.append("Rattle's own tests and proofs: no compiler is pinned yet (tools/ci/compiler.json), so no job can run them")
+    if plan["stack"]["rattle"] and not b["enabled"]:
+        out.append("the crates of stack/ with Rattle: no compiler is pinned yet, so they are built with rustc alone")
     if b.get("left_out"):
         out.append(f"Rattle's proofs that {b['left_out'][0]}" + (f" and {len(b['left_out']) - 1} more path(s)" if len(b["left_out"]) > 1 else "")
-                   + " reach (antt/ and x86-model/ reach all of them, a file in a stack workspace reaches its own proofs) are left to the nightly run")
+                   + " reach (antt/ and x86-model/ reach all of them) are left to the nightly run")
     if (b["run"] or plan["lean"]) and event == "merge_group":
         out.append("Rattle's tests and proofs and the Lean models are not run in the merge queue; the pull request and the nightly run do")
     return out
@@ -508,7 +559,7 @@ def changed_files(event, base, head, root=ROOT):
 
 def controls_before(event, base, root=ROOT):
     """The text of stack/controls.py in the base of a pull request (the first parent of the merge), or None."""
-    if event != "pull_request":
+    if event not in ("pull_request", "push"):
         return None
     done = git("show", f"{base or 'HEAD^1'}:stack/controls.py", check=False, cwd=root)
     return None if done.returncode else done.stdout
@@ -551,15 +602,15 @@ def main(argv):
         print("plan: the antt dependency graph could not be read (cargo metadata in antt/), so the tests cannot be chosen", file=sys.stderr)
         return 1
     files = [l for l in sys.stdin.read().splitlines() if l] if args.stdin else changed_files(args.event, args.base, args.head, root)
-    if args.event in ("push", "workflow_dispatch", "schedule") and not args.stdin:
-        files = None  # main and manual runs test everything
+    if args.event in ("push", "workflow_dispatch", "schedule") and not args.stdin and not (args.event == "push" and args.base):
+        files = None  # manual runs test everything, and so does a push that names no base
     if files is None:
         plan = build(["<unknown change>"], args.event, graph, root, draft=args.draft)
         plan["reasons"].append("the changed paths could not be read")
     else:
         before = None if args.stdin else controls_before(args.event, args.base, root)
         plan = build(files, args.event, graph, root, draft=args.draft, controls_before=before,
-                     base=(args.base or "HEAD^1") if args.event == "pull_request" else None)
+                     base=(args.base or "HEAD^1") if args.event in ("pull_request", "push") else None)
     text = json.dumps(plan, indent=2, sort_keys=True)
     if args.out:
         Path(args.out).write_text(text + "\n", encoding="utf-8")

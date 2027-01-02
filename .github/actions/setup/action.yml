@@ -19,6 +19,10 @@ runs:
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: "3.13"
+    # rustc's errors and warnings become annotations of the run. A path under antt/ is shown, but not linked to the file.
+    - if: ${{ inputs.rust-key != '' }}
+      shell: bash
+      run: echo "::add-matcher::$GITHUB_ACTION_PATH/rustc-matcher.json"
     - if: ${{ inputs.rust-key != '' }}
       shell: bash
       working-directory: antt

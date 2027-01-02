@@ -625,15 +625,11 @@ fn bind() -> (TcpListener, SocketAddr) {
     (listener, address)
 }
 
-/// An address where nobody listens and that nobody else is given while the second part lives: it is the local port of
-/// an accepted connection whose listener is gone. A port read from a listener that was then dropped is free for the
-/// next test that binds port 0, and the calling end's port may be given to a second outgoing call, which then
-/// reaches itself.
-fn closed_address() -> (SocketAddr, (std::net::TcpStream, std::net::TcpStream)) {
-    let quiet = TcpListener::bind("127.0.0.1:0").unwrap();
-    let calling = std::net::TcpStream::connect(quiet.local_addr().unwrap()).unwrap();
-    let held = quiet.accept().unwrap().0;
-    (held.local_addr().unwrap(), (calling, held))
+/// An address where nothing listens and nothing can: the broadcast address, which the system refuses a TCP
+/// connection to at once. A port of this machine whose listener was dropped may still be listening: a program that
+/// another test starts at that moment holds a copy of the listener until it has begun.
+fn closed_address() -> SocketAddr {
+    SocketAddr::from(([255, 255, 255, 255], 9))
 }
 
 #[test]
@@ -808,16 +804,19 @@ fn an_answer_sent_before_the_body_was_read_still_counts() {
 
 #[test]
 fn refusals_timeouts_and_a_trickling_peer_are_told_apart() {
-    // Nothing listens, and nobody else is given the port while this test runs.
-    let (address, _closed) = closed_address();
-    assert!(matches!(send(&get(&format!("http://{address}/")), &options()), Err(Error::Connect(_))));
+    let address = closed_address();
+    let came = send(&get(&format!("http://{address}/")), &options());
+    assert!(matches!(came, Err(Error::Connect(_))), "{came:?}");
     // An https URL is read; whether it may be used depends on `Options.tls` (see `tests/tls.rs`).
     assert!(Request::new("GET", "https://h/").is_ok());
-    assert!(matches!(Request::new("GET", "http://u@h/"), Err(Error::BadUrl(_))));
-    assert!(matches!(get("http://h/").header("Host", "x"), Err(Error::BadRequest(_))));
+    let came = Request::new("GET", "http://u@h/");
+    assert!(matches!(came, Err(Error::BadUrl(_))), "{came:?}");
+    let came = get("http://h/").header("Host", "x");
+    assert!(matches!(came, Err(Error::BadRequest(_))), "{came:?}");
 
     let endless = Options { timeout: Duration::MAX, ..options() };
-    assert!(matches!(send(&get(&format!("http://{address}/")), &endless), Err(Error::BadRequest(_))));
+    let came = send(&get(&format!("http://{address}/")), &endless);
+    assert!(matches!(came, Err(Error::BadRequest(_))), "{came:?}");
 
     let quick = Options { timeout: Duration::from_millis(300), ..options() };
     // Accepts and says nothing until the caller has given up.

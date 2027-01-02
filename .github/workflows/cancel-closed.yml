@@ -1,0 +1,31 @@
+# Copyright 2027 Rattle Foundation contributors
+# SPDX-License-Identifier: Apache-2.0
+# The run of ci.yml of a pull request that was closed or merged is cancelled: nobody waits for it, and its dozens of jobs
+# hold runners.
+#
+# No token does this. Concurrency groups are shared by the whole repository, so a job that joins ci.yml's group with
+# `cancel-in-progress` ends the run in it, for a pull request from a fork too. A merge group has its own group and is not touched.
+#
+# One job for ci.yml only, on purpose. Each group needs a job of its own, each job a runner; one job for every workflow once
+# filled the queue (docs/project/MISTAKES.yaml, ci-queue-grew-unbounded). The other workflows of a pull request are few jobs.
+name: cancel-closed
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+concurrency:
+  group: cancel-closed-${{ github.event.pull_request.number }}
+
+jobs:
+  ci:
+    name: cancel the run of ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: ci-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - run: echo "The unfinished run of ci.yml for this pull request is cancelled."

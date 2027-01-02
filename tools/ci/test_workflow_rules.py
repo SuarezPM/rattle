@@ -261,7 +261,9 @@ class Actions(unittest.TestCase):
         text = path.read_text(encoding="utf-8")
         if "bazel_select.py" not in text:
             self.skipTest("this tree has no Bazel jobs")
-        self.assertIn('if [ "$EVENT" = pull_request ]; then range=(--base "$(git rev-parse HEAD^1)" --head HEAD); else range=(--all); fi', text)
+        # a pull request has its base, a push to main the commit of the last green run, and a run by hand neither
+        self.assertIn('case "$EVENT" in pull_request) base=$(git rev-parse HEAD^1) ;; push) base=$SINCE ;; esac', text)
+        self.assertIn('if [ -n "$base" ]; then range=(--base "$base" --head HEAD); else range=(--all); fi', text)
         self.assertNotIn("pull_request.base.sha }}\n          TOOLS", text)
 
     def test_every_cache_entry_is_restored_from_the_path_it_is_saved_from(self):
@@ -285,6 +287,86 @@ class Actions(unittest.TestCase):
             self.skipTest("this tree has no composite action yet")
         for f in files:
             self.assertEqual(W.action_problems(f.parent.name, f.read_text(encoding="utf-8")), [], f.name)
+
+
+class Artifacts(unittest.TestCase):
+    def test_no_artifact_is_gone_after_one_day(self):
+        # "Re-run failed jobs" takes the compiler and the shard lists of the run it repeats, also the next day.
+        for f in sorted((ROOT / ".github").glob("*/**/*.yml")):
+            for days in re.findall(r"^\s+retention-days: (\d+)$", f.read_text(encoding="utf-8"), re.M):
+                self.assertNotEqual(days, "1", f.name)
+
+
+class Runners(unittest.TestCase):
+    """Rule 5: only GitHub's free standard runners."""
+
+    def refused(self, runs_on, strategy=""):
+        text = GOOD.replace("    runs-on: ubuntu-latest\n", f"{strategy}    runs-on:{runs_on}\n")
+        return [p for p in problems(text) if "RUNNERS" in p or "matrix.os" in p]
+
+    def test_every_runner_of_the_list_passes(self):
+        for label in W.RUNNERS:
+            self.assertEqual(self.refused(f" {label}  # why"), [], label)
+
+    def test_a_billed_a_private_or_a_made_up_runner_is_refused(self):
+        for value in (" ubuntu-latest-16-cores", " macos-15-xlarge", " self-hosted", " [self-hosted, linux]", " ubuntu-lastest",
+                      " ${{ vars.RUNNER }}", "\n      group: big"):
+            self.assertTrue(self.refused(value), value)
+
+    def test_every_os_of_a_matrix_is_looked_at(self):
+        matrix = "    strategy:\n      matrix:\n        include:\n          - {{ name: a, os: ubuntu-latest }}\n          - {{ name: b, os: {0} }}\n"
+        self.assertEqual(self.refused(" ${{ matrix.os }}", matrix.format("windows-latest")), [])
+        self.assertTrue(self.refused(" ${{ matrix.os }}", matrix.format("windows-latest-8-cores")))
+        self.assertTrue(self.refused(" ${{ matrix.os }}", matrix.format("${{ inputs.os }}")))
+        self.assertTrue(self.refused(" ${{ matrix.os }}", "    strategy:\n      matrix:\n        os: [ubuntu-latest, huge]\n"))
+
+    def test_a_matrix_that_writes_out_no_os_is_refused(self):
+        self.assertTrue(self.refused(" ${{ matrix.os }}", "    strategy:\n      matrix: ${{ fromJSON(needs.a.outputs.m) }}\n"))
+
+
+class ProblemMatcher(unittest.TestCase):
+    """The setup action registers a matcher that reads rustc's messages."""
+    SAID = ("error[E0308]: mismatched types\n  --> crates/antt/src/main.rs:12:9\n   |\n"
+            "warning: unused variable: `x`\n --> src/lib.rs:3:5\nerror: aborting due to 1 previous error\n")
+
+    def test_it_reads_the_file_the_line_and_the_message(self):
+        import json
+        folder = ROOT / ".github/actions/setup"
+        head, place = (json.loads((folder / "rustc-matcher.json").read_text(encoding="utf-8"))["problemMatcher"][0]["pattern"])
+        found, message = [], None
+        # GitHub's runner tries the first pattern on a line and the second on the line after a match.
+        for line in self.SAID.splitlines():
+            where = message and re.search(place["regexp"], line)
+            if where:
+                found.append((message[head["severity"]], message[head["code"]], message[head["message"]],
+                              where[place["file"]], where[place["line"]], where[place["column"]]))
+            message = re.search(head["regexp"], line)
+        self.assertEqual(found, [("error", "E0308", "mismatched types", "crates/antt/src/main.rs", "12", "9"),
+                                 ("warning", None, "unused variable: `x`", "src/lib.rs", "3", "5")])
+
+    def test_the_action_registers_it_when_it_sets_up_rust(self):
+        text = (ROOT / ".github/actions/setup/action.yml").read_text(encoding="utf-8")
+        self.assertIn("""    - if: ${{ inputs.rust-key != '' }}\n      shell: bash\n      run: echo "::add-matcher::$GITHUB_ACTION_PATH/rustc-matcher.json"\n""", text)
+
+
+class ClosedPullRequests(unittest.TestCase):
+    """cancel-closed.yml joins ci.yml's concurrency group of a closed pull request, which cancels the run in it."""
+
+    def read(self, name):
+        return (ROOT / ".github/workflows" / name).read_text(encoding="utf-8")
+
+    def test_it_joins_the_group_that_ci_gives_a_pull_request(self):
+        pr = "ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || "
+        self.assertIn(f"\nconcurrency:\n  group: {pr}", self.read("ci.yml"))
+        self.assertIn("\n    concurrency:\n      group: ci-pr-${{ github.event.pull_request.number }}\n      cancel-in-progress: true\n",
+                      self.read("cancel-closed.yml"))
+
+    def test_it_is_one_job_for_a_closed_pull_request_with_no_token(self):
+        text = self.read("cancel-closed.yml")
+        self.assertIn("\non:\n  pull_request:\n    types: [closed]\n\npermissions: {}\n", text)
+        self.assertEqual(list(W.jobs(text)), ["ci"])    # each job takes a runner
+        for word in ("write", "matrix", "uses:"):
+            self.assertNotIn(word, text)
 
 
 class BaseChange(unittest.TestCase):
@@ -366,13 +448,37 @@ class RequiredChecks(unittest.TestCase):
             self.assertIn("  pull_request:", on, context)
             self.assertIn("  merge_group:", on, context)
             self.assertNotIn("paths", on, context)
-            self.assertNotIn("branches", on, context)
+            # the two events of the check take no branch filter; ci.yml's push to main has one
+            for event in ("pull_request", "merge_group"):
+                block = re.search(rf"^  {event}:\n((?:    .*\n|\n)*)", on + "\n", re.M)[1]
+                self.assertNotIn("branches", block, context)
 
     def test_the_contracts_job_does_nothing_in_the_merge_queue_and_reads_the_change_only_for_a_pull_request(self):
         text = (ROOT / ".github/workflows/contracts.yml").read_text(encoding="utf-8")
         steps = text[text.index("    steps:\n"):]
         self.assertIn("if: ${{ github.event_name == 'merge_group' }}", steps)
         self.assertEqual(steps.count("if: ${{ github.event_name == 'pull_request' }}"), 4)
+
+
+class Scalars(unittest.TestCase):
+    def test_every_workflow_and_action_file_has_no_value_that_yaml_refuses(self):
+        files = sorted((ROOT / ".github").glob("workflows/*.yml")) + sorted((ROOT / ".github").glob("actions/*/action.yml"))
+        self.assertTrue(files)
+        self.assertEqual([p for f in files for p in W.scalar_problems(f.name, f.read_text(encoding="utf-8"))], [])
+
+    def test_an_anchor_or_a_tag_is_not_the_value(self):
+        for good in ("      - run: &script |\n          echo result: a: b\n      - run: *script", "      - run: !!str |\n          a: b: c",
+                     "env: &shared\n  A: b", "name: &n 'a: b'"):
+            self.assertEqual(W.scalar_problems("w", good + "\n"), [], good)
+
+    def test_a_value_without_quotes_that_holds_a_colon_and_a_space_is_refused(self):
+        for bad in ("shell: bash: with pipefail", "      - name: tests: all of them", "  if: ${{ a && 'b: c' }}", "  name: ends:",
+                    "      - run: &script echo result: a: b", "name: !!str a: b"):
+            self.assertEqual(len(W.scalar_problems("w", bad + "\n")), 1, bad)
+        for good in ('name: "tests: all"', "name: 'tests: all'", "shell: bash    # note: pipefail", "url: https://example.org/a",
+                     "  run: |\n    echo a: b\n    x: y: z", "      - run: >-\n          a: b: c\n        shell: bash", "# a: b: c",
+                     "on: { push: { branches: [main] } }", "  - { name: Linux x86-64, os: ubuntu-latest }"):
+            self.assertEqual(W.scalar_problems("w", good + "\n"), [], good)
 
 
 class CompilerCache(unittest.TestCase):
@@ -396,7 +502,7 @@ class CompilerCache(unittest.TestCase):
         step = job[job.index("- name: Every manual test that no run reaches"):job.index("- uses: actions/upload-artifact")]
         self.assertIn('python3 -B "$TOOLS/tools/ci/manual_tests.py" check --root rattle', step)
         self.assertIn("manual-tests", step)
-        patterns = step.replace("\\\n", " ").split("git diff --quiet --no-renames HEAD^1 HEAD -- ", 1)[1].split("; then", 1)[0]
+        patterns = step.replace("\\\n", " ").split('git diff --quiet --no-renames "$base" HEAD -- ', 1)[1].split("; then", 1)[0]
         wanted = {"rattle/BUILD", "rattle/lib/BUILD.bazel", "rattle/pkg/défs.bzl", "rattle/rules.bzl",
                   "rattle/MODULE.bazel", "rattle/tests/manual-tests.txt"}
         with TemporaryDirectory() as tmp:
@@ -684,6 +790,12 @@ class TriggersOfMain(unittest.TestCase):
             self.assertIn(wanted, listed)
         text = (ROOT / ".github/workflows/codeql.yml").read_text(encoding="utf-8")
         self.assertIn("  schedule:\n    - cron:", text)
+
+    def test_the_scans_store_no_database_in_the_actions_cache(self):
+        # 10 GB hold the caches of the whole repository; a saved database a push filled them.
+        text = (ROOT / ".github/workflows/codeql.yml").read_text(encoding="utf-8")
+        self.assertIn("\n      CODEQL_OVERLAY_DATABASE_MODE: none\n", text)
+        self.assertIn("\n          trap-caching: false\n", text)
 
 
 if __name__ == "__main__":

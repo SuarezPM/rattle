@@ -133,7 +133,7 @@ lessons:
   ci-queue-grew-unbounded:
     cause: Every push to main had its own concurrency group and ran every heavy job whatever it changed, code scanning started six jobs for each pull request and push, and pr-closed.yml needed six runners of its own to stop a closed pull request's runs, each of which then still waited for a runner for its always() job; 434 runs stood in the queue and no run of main finished
     prevention: Give every workflow a concurrency group so that a new push replaces the run it makes stale, let a pull request run only what its change needs (tools/ci/plan.py and stack_scope.py), and start nothing on a push to a branch other than main
-    guards: [tools/ci/workflow_rules.py, test_plan.py and test_stack_scope.py in ci.yml; nothing here cancels the runs of a closed pull request, since the workflows that did are not in this tree]
+    guards: [tools/ci/workflow_rules.py, test_plan.py and test_stack_scope.py in ci.yml; cancel-closed.yml cancels only the run of ci.yml of a closed pull request, with one job]
   invented-name:
     cause: The package manager shipped as Buzztail, a nickname of a small rattlesnake, so newcomers could not tell what it was; the maintainers asked to follow Rust, and it became cargo rattle, crates and Rattle.json (21 Dec 2026)
     prevention: Take Rust's word, or a plain English one, for every tool, file, folder, crate and command; a stack/ folder or rattle/bazel/*.bzl word must be in NAMING.yaml's Words table, and a retired name may not come back

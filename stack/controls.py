@@ -11368,6 +11368,7 @@ CONTROLS = [
     ('cbindgen', 'cbindgen/src/parse.rs', 'self.open && self.at == self.end', 'self.lost.is_some() && self.at == self.end', 'a_type_in_brackets_that_is_not_read_ends_with_its_bracket'),
     ('cbindgen', 'cbindgen/src/parse.rs', '(self.lost, self.open) = (None, false);', '', 'a_type_in_brackets_that_is_not_read_ends_with_its_bracket'),
     ('cbindgen', 'cbindgen/src/parse.rs', 'self.open = true;\n        let short', 'let short', ('a_type_in_brackets_that_is_not_read_ends_with_its_bracket', 'what_depends_on_a_test_build_is_as_it_is_without_one')),
+    ('client', 'client/src/lib.rs', 'return Err(Error::Connect(failed)) };', 'return Err(if failed == io::ErrorKind::NotFound { Error::Connect(failed) } else { Error::Timeout }) };', ('proxy::send_via_with_a_proxy_that_is_not_there_is_a_connect_error', 'refusals_timeouts_and_a_trickling_peer_are_told_apart')),
     ('client', 'client/src/proxy.rs', 'if found.is_some() && not_unicode', 'if false && not_unicode', 'proxy::a_proxy_variable_that_is_not_unicode_is_an_error'),
     ('client', 'client/src/proxy.rs', 'from_vars(url, &environment().0).ok().flatten()', 'try_from_env(url).ok().flatten()', 'proxy::a_proxy_variable_that_is_not_unicode_is_an_error'),
     ('lsp', 'lsp/src/uses.rs', '.replace("{{", "");', '.replace("{{", "{{");', 'a_rename_changes_each_place_and_no_other'),

@@ -58,6 +58,13 @@ class Gate(unittest.TestCase):
         n["rattle-select"]["outputs"]["not_run"] = "0"
         self.assertEqual(G.judge(n), [])
 
+    def test_after_a_merge_targets_that_did_not_fit_are_said_and_not_red(self):
+        n = needs(REQUIRED + ["rattle-select"], {"stage1-repo": "success", "stack-tests": "success"})
+        n["rattle-select"] = {"result": "success", "outputs": {"not_run": "1694"}}
+        n["plan"]["outputs"]["plan"] = json.dumps(full_plan(REQUIRED + ["rattle-select"], event="push"))
+        self.assertEqual(G.judge(n), [])
+        self.assertIn("1694 Bazel target(s)", G.render(n, []))
+
     def test_a_select_job_that_does_not_say_how_many_were_left_out_is_red(self):
         req = REQUIRED + ["rattle-select"]
         for outputs in ({}, {"not_run": ""}, {"not_run": "many"}):

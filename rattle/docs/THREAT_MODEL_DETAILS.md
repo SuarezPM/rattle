@@ -351,6 +351,10 @@ Such a program can get a verdict, which is about the code that runs.
 
 The library has a few more. Some collections drop in an unusual order, as does a `collect` that stops at an `Err`, forgetting a `drain` also loses the items before its range, and `zip` may take an extra item. An impossible atomic ordering from a variable doesn't panic. An exit can lose an unfinished line that another thread is slow to write out.
 
+Rustc's standard library takes a shortcut that Rattle's doesn't: on a chain such as `v.iter().map(f).skip(5).take(3)` over
+two items, rustc's `take` never calls `f`, while a `for` loop in rustc and Rattle call it for the skipped items, so a
+side effect of `f` shows only there.
+
 ### Safe code can corrupt memory in an unproved build
 
 No case that we tried gets a verdict, but some stop only because proofs don't support them yet.

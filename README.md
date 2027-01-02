@@ -195,7 +195,7 @@ Projects by other people that we build with, test for, or learn from. Each keeps
 | Project | What it is | What we are working on together |
 |---|---|---|
 | [Bob](https://github.com/Bndrwe/bob) | A 3D renderer in 1.28 MB, built without its proofs. A second build, of 1.87 MB, proves every operator, index and float operation in its `src/` safe ([how we build it](docs/partners.md)) | Building and proving it with each release before it goes out |
-| [maraca](https://github.com/apenugon/maraca) | A package manager and [registry](https://maraca.dev) with more than 600 packages | One package format, so that `cargo rattle` can use its packages |
+| [maraca](https://github.com/apenugon/maraca) | A package manager and [registry](https://maraca.dev) with more than 4,000 packages, more than 3,900 of them proved on its own server | One package format, so that `cargo rattle add <pkg> --index maraca` can use its packages |
 | [rattlebell](https://github.com/rattlebell/rattlebell) | A package manager, `bell`, and a [registry](https://rattlebell.com) that [checks published versions](https://rattlebell.com/docs/platform-checker) with `cargo-rattle prove` | Rebuilding the previews from source on its machines, to see that the bytes are the same |
 | [Couplet](https://github.com/notrabbits/rattle-couplet) | Finds contracts that say too little, and shows two answers that both pass | Trying it on the contracts of our library |
 | [roscopeco's ARM64 backend](https://github.com/roscopeco/rattle) | Native ARM64 for the Mac, aiming at a full proof | Using its hardware tests to check our ARM64 model against a real processor |

@@ -68,12 +68,12 @@
       ];
       # Renew it when rattle-from-release can no longer build main. This prints the hash of another one:
       # nix store prefetch-file https://github.com/rattle-foundation/rattle/releases/download/vVERSION/rattle-x86_64-linux.tar.xz
-      releaseVersion = "0.1.0-preview.4";
+      releaseVersion = "0.1.0";
       releaseArchive = pkgs.fetchurl {
         url = "https://github.com/rattle-foundation/rattle/releases/download/v${releaseVersion}/rattle-x86_64-linux.tar.xz";
         hash =
           {
-            "0.1.0-preview.4" = "sha256-KMjs3Rq99owX2HuWKxdkWLPADPbhm263uraSsbqnfvg=";
+            "0.1.0" = "sha256-DA2I65RjrphcG2yK0c7HD9e4suQIcNwJ0zZbrnKDCXk=";
           }
           .${releaseVersion}
             or (throw "flake.nix has no bootstrap archive hash for Rattle ${releaseVersion}");

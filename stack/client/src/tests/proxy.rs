@@ -10,7 +10,7 @@ use crate::request::Request;
 use crate::url::Url;
 use crate::{open_via, send, send_via, Error, Options};
 use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpListener};
 use std::time::Duration;
 
 fn options() -> Options {
@@ -427,16 +427,13 @@ fn send_without_a_proxy_never_sends_proxy_authorization() {
 
 #[test]
 fn send_via_with_a_proxy_that_is_not_there_is_a_connect_error() {
-    // The local port of an accepted connection whose listener is gone: nothing listens there, and neither another
-    // test nor an outgoing call is given it.
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let _calling = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-    let held = listener.accept().unwrap().0;
-    let address = held.local_addr().unwrap();
-    drop(listener);
-    let proxy = Proxy::new(&format!("127.0.0.1:{}", address.port())).unwrap();
+    // The broadcast address: the system refuses a TCP connection to it at once, and nothing can listen there. A port
+    // of this machine whose listener was dropped may still be listening: a program that another test starts at that
+    // moment holds a copy of the listener until it has begun, takes the connection and then resets it.
+    let proxy = Proxy::new("255.255.255.255:9").unwrap();
     let request = get("http://example.com/");
-    assert!(matches!(send_via(&request, Some(&proxy), &options()), Err(Error::Connect(_))));
+    let answer = send_via(&request, Some(&proxy), &options());
+    assert!(matches!(answer, Err(Error::Connect(_))), "{answer:?}");
 }
 
 #[test]
@@ -514,9 +511,9 @@ fn a_proxy_variable_that_is_not_unicode_is_an_error() {
         return;
     }
     for (no_proxy, wanted) in [("other.host", "error"), ("example.com", "bypass")] {
-        let test = std::thread::current().name().unwrap().to_string();
+        let test = "tests::proxy::a_proxy_variable_that_is_not_unicode_is_an_error";
         let done = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", &test, "--nocapture"])
+            .args(["--exact", test, "--nocapture"])
             .env("http_proxy", std::ffi::OsStr::from_bytes(b"u:\xff@proxy.corp:3128"))
             .env("no_proxy", no_proxy)
             .env("PROXY_TEST", wanted)

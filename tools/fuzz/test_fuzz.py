@@ -137,6 +137,17 @@ class Generate(unittest.TestCase):
                     before = line[:line.index(".zip(")]
                     self.assertNotRegex(before, r"\.(map|inspect)\(")
 
+    def test_no_take_goes_behind_a_skip_behind_a_map(self):
+        # rustc's `take` then may not run the `map`'s closure, which Rattle and rustc's own `for` loop run.
+        kept = set()
+        # Seed 815 is the first with a chain that would end in `.take(8)` there.
+        for seed in range(900):
+            for line in generate.generate(seed, ["counted", "closures"]).splitlines():
+                mapped = line.partition(".map(")[2]
+                self.assertNotIn(".take(", mapped.partition(".skip(")[2], f"seed {seed}: {line}")
+                kept.update(part for part in (".skip(", ".take(") if part in mapped)
+        self.assertEqual(kept, {".skip(", ".take("})
+
     def test_leaving_a_group_out_changes_no_other_choice_of_the_seed(self):
         for seed in range(20):
             self.assertEqual(generate.Generator(seed).risky, generate.Generator(seed, []).risky)
@@ -784,6 +795,11 @@ class RealProcesses(unittest.TestCase):
 
 
 class Difference(unittest.TestCase):
+    def test_another_sum_of_a_chain_with_a_counting_closure_differs(self):
+        # The line holds the sum and then the count: nothing about such chains is forgiven.
+        self.assertIsNotNone(run.difference(ran(out=b"v31 0 2\n"), ran(out=b"v31 1 2\n")))
+        self.assertIsNotNone(run.difference(ran(out=b"v31 0 0\n"), ran(out=b"v31 0 2\n")))
+
     def test_equal_runs(self):
         self.assertIsNone(run.difference(ran(), ran()))
 

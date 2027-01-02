@@ -48,6 +48,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "proofs"))
 import compiler  # noqa: E402
+import flaky  # noqa: E402
 import unread  # noqa: E402
 import reach  # noqa: E402  (tools/proofs/reach.py: git paths to workspaces and packages, no Bazel)
 
@@ -82,7 +83,7 @@ WARN_AT = 0.8                 # a shard that has used this share of its limit sa
 BAZEL_FLAGS = ["--jobs=4", "--local_resources=cpu=4", "--local_resources=memory=14000",
                "--noshow_progress", "--curses=no"]
 BUILD_FLAGS = ["--define", "checked=off", "--keep_going"]
-TEST_FLAGS = ["--define", "checked=off", "--keep_going", "--flaky_test_attempts=2", "--test_output=errors"]
+TEST_FLAGS = ["--define", "checked=off", "--keep_going", *flaky.flags(), "--test_output=errors"]
 
 # Nearly every shard of `rattle` proves these before its own targets (6 to 20 minutes of a shard, 30 December 2026). When a run has
 # a heavy shard and SHARE_FROM others, the job `rattle-libraries` proves them once, into a disk cache that it hands to those others
@@ -600,6 +601,12 @@ def run_shard(shards_file, kind, index, root, bazel="bazel", runner=subprocess.c
     if timer:
         timer.cancel()
     real = max(int(now() - t0), 1)
+    again = flaky.second_tries(seen)
+    if again:
+        print(flaky.note(again))
+        if summary:
+            with open(summary, "a", encoding="utf-8") as fh:
+                fh.write(f"\n{flaky.note(again)}\n")
     print(TIMING_PREFIX + json.dumps({"all": bool(shards_file.get("all")), "kind": kind, "limit": limit_minutes,
                                       "of": len(group), "planned": s["seconds"], "real": real, "shard": index,
                                       "status": int(status), "targets": s["labels"], "ws": s["ws"]},

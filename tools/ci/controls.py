@@ -30,8 +30,8 @@ CI = "tools/ci/"
 WF = ".github/workflows/ci.yml"
 
 # the steps `busy` and `ask` of the job `changed` in nightly.yml, in the right order and swapped
-ORDER_OK = "      # The scheduled night always runs. It takes at most 14 of the 20 jobs of the plan (4 each for the tests, the proofs and the\n      # planted bugs, by max-parallel, one for `unproved` and one for the kit), so pull requests keep at least 6. A night started by hand first looks whether a pull request that\n      # touches rattle/ or antt/ is running (or whether GitHub cannot say), and then ENDS RED instead of starting: a green run\n      # would count as \"checked\" for this commit, and the scheduled night would skip it. It comes BEFORE `ask`: a step that stops the job\n      # leaves no `changed` output, and `report` starts only on `changed == 'true'` (the output of a failed job is still read).\n      - id: busy\n        if: ${{ github.event_name == 'workflow_dispatch' }}\n        env:\n          GH_TOKEN: ${{ github.token }}\n          REPO: ${{ github.repository }}\n        run: |\n          said=$(python3 -B tools/ci/lanes.py busy --repo \"$REPO\" --workflow ci.yml --prefix rattle/ --prefix antt/ --github-output \"$GITHUB_OUTPUT\")\n          echo \"$said\"\n          case \"$said\" in\n            busy=true*)\n              echo \"**The night did not start** ($said). The run is red on purpose; start it again when the pull requests are through.\" >> \"$GITHUB_STEP_SUMMARY\"\n              exit 1;;\n          esac\n      - id: ask\n        env:\n          GH_TOKEN: ${{ github.token }}\n          REPO: ${{ github.repository }}\n          SHA: ${{ github.sha }}\n          EVENT: ${{ github.event_name }}\n        run: |\n          # A manual run always runs; the night asks.\n          if [ \"$EVENT\" = schedule ]; then\n            python3 -B tools/ci/lanes.py changed --repo \"$REPO\" --workflow nightly.yml --sha \"$SHA\" --github-output \"$GITHUB_OUTPUT\"\n          else\n            echo \"changed=true\" >> \"$GITHUB_OUTPUT\"\n          fi\n"
-ORDER_BAD = "      - id: ask\n        env:\n          GH_TOKEN: ${{ github.token }}\n          REPO: ${{ github.repository }}\n          SHA: ${{ github.sha }}\n          EVENT: ${{ github.event_name }}\n        run: |\n          # A manual run always runs; the night asks.\n          if [ \"$EVENT\" = schedule ]; then\n            python3 -B tools/ci/lanes.py changed --repo \"$REPO\" --workflow nightly.yml --sha \"$SHA\" --github-output \"$GITHUB_OUTPUT\"\n          else\n            echo \"changed=true\" >> \"$GITHUB_OUTPUT\"\n          fi\n      # The scheduled night always runs. It takes at most 14 of the 20 jobs of the plan (4 each for the tests, the proofs and the\n      # planted bugs, by max-parallel, one for `unproved` and one for the kit), so pull requests keep at least 6. A night started by hand first looks whether a pull request that\n      # touches rattle/ or antt/ is running (or whether GitHub cannot say), and then ENDS RED instead of starting: a green run\n      # would count as \"checked\" for this commit, and the scheduled night would skip it. It comes BEFORE `ask`: a step that stops the job\n      # leaves no `changed` output, and `report` starts only on `changed == 'true'` (the output of a failed job is still read).\n      - id: busy\n        if: ${{ github.event_name == 'workflow_dispatch' }}\n        env:\n          GH_TOKEN: ${{ github.token }}\n          REPO: ${{ github.repository }}\n        run: |\n          said=$(python3 -B tools/ci/lanes.py busy --repo \"$REPO\" --workflow ci.yml --prefix rattle/ --prefix antt/ --github-output \"$GITHUB_OUTPUT\")\n          echo \"$said\"\n          case \"$said\" in\n            busy=true*)\n              echo \"**The night did not start** ($said). The run is red on purpose; start it again when the pull requests are through.\" >> \"$GITHUB_STEP_SUMMARY\"\n              exit 1;;\n          esac\n"
+ORDER_OK = "      # The scheduled night always runs. It takes at most 15 of the 20 jobs of the plan (4 each for the tests, the proofs and the\n      # planted bugs, by max-parallel, one each for `unproved`, the kit and `compat`), so pull requests keep at least 5. A night started by hand first looks whether a pull request that\n      # touches rattle/ or antt/ is running (or whether GitHub cannot say), and then ENDS RED instead of starting: a green run\n      # would count as \"checked\" for this commit, and the scheduled night would skip it. It comes BEFORE `ask`: a step that stops the job\n      # leaves no `changed` output, and `report` starts only on `changed == 'true'` (the output of a failed job is still read).\n      - id: busy\n        if: ${{ github.event_name == 'workflow_dispatch' }}\n        env:\n          GH_TOKEN: ${{ github.token }}\n          REPO: ${{ github.repository }}\n        run: |\n          said=$(python3 -B tools/ci/lanes.py busy --repo \"$REPO\" --workflow ci.yml --prefix rattle/ --prefix antt/ --github-output \"$GITHUB_OUTPUT\")\n          echo \"$said\"\n          case \"$said\" in\n            busy=true*)\n              echo \"**The night did not start** ($said). The run is red on purpose; start it again when the pull requests are through.\" >> \"$GITHUB_STEP_SUMMARY\"\n              exit 1;;\n          esac\n      - id: ask\n        env:\n          GH_TOKEN: ${{ github.token }}\n          REPO: ${{ github.repository }}\n          SHA: ${{ github.sha }}\n          EVENT: ${{ github.event_name }}\n        run: |\n          # A manual run always runs; the night asks.\n          if [ \"$EVENT\" = schedule ]; then\n            python3 -B tools/ci/lanes.py changed --repo \"$REPO\" --workflow nightly.yml --sha \"$SHA\" --github-output \"$GITHUB_OUTPUT\"\n          else\n            echo \"changed=true\" >> \"$GITHUB_OUTPUT\"\n          fi\n"
+ORDER_BAD = "      - id: ask\n        env:\n          GH_TOKEN: ${{ github.token }}\n          REPO: ${{ github.repository }}\n          SHA: ${{ github.sha }}\n          EVENT: ${{ github.event_name }}\n        run: |\n          # A manual run always runs; the night asks.\n          if [ \"$EVENT\" = schedule ]; then\n            python3 -B tools/ci/lanes.py changed --repo \"$REPO\" --workflow nightly.yml --sha \"$SHA\" --github-output \"$GITHUB_OUTPUT\"\n          else\n            echo \"changed=true\" >> \"$GITHUB_OUTPUT\"\n          fi\n      # The scheduled night always runs. It takes at most 15 of the 20 jobs of the plan (4 each for the tests, the proofs and the\n      # planted bugs, by max-parallel, one each for `unproved`, the kit and `compat`), so pull requests keep at least 5. A night started by hand first looks whether a pull request that\n      # touches rattle/ or antt/ is running (or whether GitHub cannot say), and then ENDS RED instead of starting: a green run\n      # would count as \"checked\" for this commit, and the scheduled night would skip it. It comes BEFORE `ask`: a step that stops the job\n      # leaves no `changed` output, and `report` starts only on `changed == 'true'` (the output of a failed job is still read).\n      - id: busy\n        if: ${{ github.event_name == 'workflow_dispatch' }}\n        env:\n          GH_TOKEN: ${{ github.token }}\n          REPO: ${{ github.repository }}\n        run: |\n          said=$(python3 -B tools/ci/lanes.py busy --repo \"$REPO\" --workflow ci.yml --prefix rattle/ --prefix antt/ --github-output \"$GITHUB_OUTPUT\")\n          echo \"$said\"\n          case \"$said\" in\n            busy=true*)\n              echo \"**The night did not start** ($said). The run is red on purpose; start it again when the pull requests are through.\" >> \"$GITHUB_STEP_SUMMARY\"\n              exit 1;;\n          esac\n"
 
 
 CONTROLS = [
@@ -80,10 +80,10 @@ CONTROLS = [
     (CI + "proof_reuse.py", "2 * option(\"optimize_too\")", "option(\"optimize_too\")",
      "test_proof_reuse", "test_bazel_variants_and_globs"),
     # --- plan.py: the mounts' source must select the AnTT proofs job
-    (CI + "plan.py", '"lib": bool(self.antt_lib or self.mounts or self.postgres or self.spec_checks or self.rechecked or self.full),', '"lib": bool(self.antt_lib or self.postgres or self.spec_checks or self.rechecked or self.full),',
+    (CI + "plan.py", '"lib": bool(self.antt_lib or self.mounts or self.postgres or self.spec_checks or self.rechecked or self.win_antt or self.full),', '"lib": bool(self.antt_lib or self.postgres or self.spec_checks or self.rechecked or self.win_antt or self.full),',
      "test_plan", "test_the_reference_mounts_and_their_source_select_the_library_check_only"),
     # --- plan.py: the everyday spec-checks project must select it too, and the job must check it with no axiom
-    (CI + "plan.py", '"lib": bool(self.antt_lib or self.mounts or self.postgres or self.spec_checks or self.rechecked or self.full),', '"lib": bool(self.antt_lib or self.mounts or self.postgres or self.rechecked or self.full),',
+    (CI + "plan.py", '"lib": bool(self.antt_lib or self.mounts or self.postgres or self.spec_checks or self.rechecked or self.win_antt or self.full),', '"lib": bool(self.antt_lib or self.mounts or self.postgres or self.rechecked or self.win_antt or self.full),',
      "test_plan", ("test_the_everyday_spec_checks_select_the_library_check_and_no_antt_test",
                    "test_the_everyday_spec_checks_rule_and_the_unread_rule_meet_without_taking_from_each_other",
                    "test_a_green_ci_ok_needs_the_everyday_spec_checks_checked_never_a_silent_skip")),
@@ -92,7 +92,7 @@ CONTROLS = [
     (WF, '          if got != ("accepted", [], []):\n', '          if False:\n',
      "test_plan", "test_the_antt_job_checks_the_everyday_spec_checks_with_the_checker_it_built"),
     # --- plan.py: the PostgreSQL crate must select it too, for the framing proof, and the job must check that proof
-    (CI + "plan.py", '"lib": bool(self.antt_lib or self.mounts or self.postgres or self.spec_checks or self.rechecked or self.full),', '"lib": bool(self.antt_lib or self.mounts or self.spec_checks or self.rechecked or self.full),',
+    (CI + "plan.py", '"lib": bool(self.antt_lib or self.mounts or self.postgres or self.spec_checks or self.rechecked or self.win_antt or self.full),', '"lib": bool(self.antt_lib or self.mounts or self.spec_checks or self.rechecked or self.win_antt or self.full),',
      "test_plan", ("test_the_postgres_crate_selects_the_library_check_and_no_antt_test",
                    "test_a_green_ci_ok_needs_the_framing_proof_checked_never_a_silent_skip",
                    "test_the_postgres_rule_and_the_quiet_stack_rule_meet_without_taking_from_each_other")),
@@ -259,7 +259,9 @@ CONTROLS = [
      "test_plan", "test_the_deepest_crate_folder_wins"),
     # A draft is held to the heavy stage as well.
     (CI + "plan.py", "if not (draft and j in HEAVY)]", "if not (False and j in HEAVY)]",
-     "test_plan", ("test_a_draft_does_not_require_the_heavy_stage", "test_a_draft_does_not_require_them")),
+     "test_plan", ("test_a_draft_does_not_require_the_heavy_stage", "test_a_draft_does_not_require_them",
+                   "test_a_change_to_a_stack_crate_requires_it_to_be_built_with_rattle",
+                   "test_a_change_to_mathlib_or_to_what_it_reads_requires_its_proofs_to_be_checked")),
     # The merge queue stops requiring the landing gate.
     (CI + "plan.py", '            jobs += ["landing", "macos"]', '            jobs += ["macos"]',
      "test_plan", "test_the_merge_queue_adds_the_landing_gate_and_drops_the_pull_request_tests"),
@@ -520,7 +522,7 @@ CONTROLS = [
     (".github/actions/bazel/action.yml", "    default: .\n  artifact:", "    default: subject\n  artifact:",
      "test_workflow_rules", "test_the_bazel_action_looks_for_the_checkout_at_the_root_unless_told_otherwise"),
     # A run started by hand has no base and still passes one.
-    (".github/workflows/ci.yml", 'if [ "$EVENT" = pull_request ]; then range=(--base "$(git rev-parse HEAD^1)" --head HEAD); else range=(--all); fi', 'range=(--base "$(git rev-parse HEAD^1)" --head HEAD)',
+    (".github/workflows/ci.yml", 'if [ -n "$base" ]; then range=(--base "$base" --head HEAD); else range=(--all); fi', 'range=(--base "$base" --head HEAD)',
      "test_workflow_rules", "test_a_run_of_ci_started_by_hand_selects_everything_because_it_has_no_base"),
     # A build that proves nothing.
     (CI + "bazel_select.py", 'BUILD_FLAGS = ["--define", "checked=off", "--keep_going"]', 'BUILD_FLAGS = ["--define", "checked=off", "--keep_going", "--nobuild"]',
@@ -529,10 +531,6 @@ CONTROLS = [
     (".github/workflows/nightly.yml", "    needs: select\n    if: ${{ !cancelled() && needs.select.result == 'success' }}\n    runs-on: ubuntu-latest\n    timeout-minutes: ${{ matrix.limit }}\n    permissions:\n      contents: read\n    strategy:\n      fail-fast: false\n      max-parallel: 4\n      matrix: ${{ fromJSON(needs.select.outputs.tests) }}",
      "    needs: select\n    runs-on: ubuntu-latest\n    timeout-minutes: ${{ matrix.limit }}\n    permissions:\n      contents: read\n    strategy:\n      fail-fast: false\n      max-parallel: 4\n      matrix: ${{ fromJSON(needs.select.outputs.tests) }}",
      "test_lanes", "test_the_shards_of_the_night_run_whenever_their_targets_were_selected"),
-    # Only files under the top-level proofs/ of a stack workspace are left out.
-    (CI + "plan.py", 'LEFT_OUT = re.compile(r"^(antt/|x86-model/|stack/(http|crypto|x509)/)")', 'LEFT_OUT = re.compile(r"^(antt/|x86-model/|stack/[^/]+/proofs/)")',
-     "test_plan", ("test_every_file_of_a_stack_workspace_that_reach_py_says_reaches_a_proof_is_named_as_left_out",
-                   "test_a_change_that_reaches_every_proof_but_selects_no_job_says_so")),
     # The night takes every slot of the plan.
     (".github/workflows/nightly.yml", "      fail-fast: false\n      max-parallel: 4\n      matrix: ${{ fromJSON(needs.select.outputs.proofs) }}", "      fail-fast: false\n      matrix: ${{ fromJSON(needs.select.outputs.proofs) }}",
      "test_lanes", "test_the_night_looks_for_a_pull_request_first_and_runs_at_most_eight_tests_and_proofs_at_once"),
@@ -1020,7 +1018,7 @@ CONTROLS = [
     (CI + "plan.py", '    if plan["lean"] and event != "merge_group":', '    if False:',
      "test_plan", "test_a_model_change_requires_the_lean_job"),
     # --- gate.py: what did not fit is not green
-    (CI + "gate.py", '        elif int(left) > 0:', '        elif False:',
+    (CI + "gate.py", '        elif int(left) > 0 and not after_merge(needs):', '        elif False:',
      "test_gate", "test_targets_that_did_not_fit_the_shards_make_it_red"),
     # --- gate.py: ci-ok says what was not checked
     (CI + "gate.py", "    for text in not_run(needs):", "    for text in []:",
@@ -3040,6 +3038,87 @@ COPY.append("tools/incremental")    # test_red.py gives red.py's arguments to th
 COPY.append("rattle/tests/programs/library_variants.sh")    # test_variant_edits.py runs its `refuses`
 # test_bazel_select.py asks that what the selection's queries name is there
 COPY += ["rattle/tests/defs.bzl", "rattle/tests/errors/BUILD.bazel", "rattle/tests/language/aligned/BUILD.bazel"]
+# --- the shards of nightly-fuzz.yml with main's compiler
+for rel, old, new, module, test in (
+        (CI + "free_night.py", " + (MAIN_OFFSET if main else 0)\n    out", "\n    out",
+         "test_free_night", "test_its_seeds_are_never_those_of_the_release"),
+        (CI + "free_night.py", '(1 if main else 2) + ["success"]', '2 + ["success"]',
+         "test_free_night", "test_a_night_that_gave_way_is_green_and_one_where_no_shard_reported_is_not"),
+        (".github/workflows/nightly-fuzz.yml", "compiler-key: ${{ steps.compiler.outputs.key }}", 'compiler-key: ""',
+         "test_free_night", "test_the_job_takes_the_compiler_of_exactly_this_commit_and_runs_for_main_only")):
+    CONTROLS.append((rel, old, new, module, test))
+# --- old programs with the compiler of main (nightly.yml, compat_night.py)
+for rel, old, new, module, test in (
+        (CI + "compat_night.py", '"build", "prove", "run"', '"build", "run"',
+         "test_compat_night", "test_a_program_that_no_longer_proves_is_reported_with_its_first_open_goal"),
+        (CI + "compat_night.py", ' or key.startswith("reject"))', ")",
+         "test_compat_night", "test_each_other_way_of_not_passing_is_red"),
+        (CI + "compat_night.py", "        if name not in results:\n", "        if name not in results:\n            continue\n",
+         "test_compat_night", "test_a_program_without_a_result_or_a_record_does_not_pass"),
+        (CI + "compat_night.py", 'if keys[0].startswith("reject"):', "if False:",
+         "test_compat_night", "test_each_other_way_of_not_passing_is_red"),
+        (CI + "compat_night.py", "if name not in left_out]", "]",
+         "test_compat_night", "test_only_they_are_listed_and_judged"),
+        (".github/workflows/nightly.yml", 'No promise was judged." >> "$GITHUB_STEP_SUMMARY"\n            exit 1\n',
+         'No promise was judged." >> "$GITHUB_STEP_SUMMARY"\n            exit 0\n',
+         "test_compat_night", "test_a_missing_artifact_or_network_is_red_and_says_not_run_and_which"),
+        (".github/workflows/nightly.yml", "compiler, compat, unproved", "compiler, unproved",
+         "test_compat_night", "test_the_report_waits_for_it"),
+        (".github/workflows/nightly.yml", 'result "known faults" "CHANGED"; wrong=1', 'result "known faults" "CHANGED"',
+         "test_compat_night", "test_an_old_program_or_a_known_fault_that_changed_is_red_and_the_rest_still_runs")):
+    CONTROLS.append((rel, old, new, module, test))
+# --- the run of ci.yml on main after a merge
+for rel, old, new, module, test in (
+        (CI + "lanes.py", 'only = f"&event={event}" if event else ""', 'only = ""',
+         "test_lanes", "test_only_a_green_push_run_on_main_counts_and_the_command_prints_its_commit"),
+        (CI + "plan.py", ' and not (args.event == "push" and args.base)', "",
+         "test_plan", "test_a_push_with_a_base_selects_what_changed_since_and_without_one_everything"),
+        (".github/workflows/ci.yml", "github.event_name == 'push' && 'main-after-merge' || ", "",
+         "test_plan", "test_main_is_tested_after_a_merge_one_run_at_a_time_and_since_the_last_green_one"),
+        (".github/workflows/ci.yml", 'git archive "${SINCE:-HEAD^1}"', "git archive HEAD^1",
+         "test_plan", "test_main_is_tested_after_a_merge_one_run_at_a_time_and_since_the_last_green_one"),
+        (CI + "gate.py", "int(left) > 0 and not after_merge(needs)", "int(left) > 0",
+         "test_gate", "test_after_a_merge_targets_that_did_not_fit_are_said_and_not_red")):
+    CONTROLS.append((rel, old, new, module, test))
+CONTROLS.append((CI + "compat_night.py", "if program == name and key in record:", "if key in record:",
+                 "test_compat_night", "test_the_one_wrong_record_of_the_release_is_read_as_the_release_behaves_and_no_other"))
+# --- a workflow that is not YAML runs no job at all
+for rel, old, new, module, test in (
+        (".github/workflows/nightly-fuzz.yml", "        # with pipefail: what fuzz-sum answers is not hidden by tee\n        shell: bash\n",
+         "        shell: bash: what fuzz-sum answers is not hidden by tee\n",
+         "test_workflow_rules", "test_every_workflow_and_action_file_has_no_value_that_yaml_refuses"),
+        (CI + "workflow_rules.py", 'if ": " in value or value.endswith(":"):', 'if value.endswith(":"):',
+         "test_workflow_rules", "test_a_value_without_quotes_that_holds_a_colon_and_a_space_is_refused")):
+    CONTROLS.append((rel, old, new, module, test))
+# --- a lookup that fails is never a smaller set, added programs are read from the tree, an anchor is no value
+for rel, old, new, module, test in (
+        (CI + "lanes.py", "if strict and not known and (code != 0 or sha):", "if False:",
+         "test_lanes", "test_a_question_that_github_did_not_answer_is_an_error_and_not_no_run"),
+        (".github/workflows/ci.yml", '! git -C subject merge-base --is-ancestor "$green" HEAD; then green=""; fi',
+         '! git -C subject merge-base --is-ancestor "$green" HEAD; then green=""; fi\n          green=${green:-$(git -C subject rev-parse HEAD^1)}',
+         "test_plan", "test_without_a_green_run_after_a_merge_nothing_is_taken_for_checked"),
+        (".github/workflows/nightly.yml", "compatibility --sources /work --corpus", "compatibility --corpus",
+         "test_compat_night", "test_what_the_tree_has_added_is_read_from_the_tree_and_the_rest_from_the_release"),
+        (CI + "workflow_rules.py", 're.sub(r"^(?:[&!]\\S*(?:\\s+|$))+", "", m.group(2).strip())', "m.group(2).strip()",
+         "test_workflow_rules", "test_an_anchor_or_a_tag_is_not_the_value")):
+    CONTROLS.append((rel, old, new, module, test))
+# --- a Markdown file selects what reads it
+for rel, old, new, test in (
+        ("tools/ci/readers.py", "== path:\n            return True", "== path:\n            return False",
+         "test_a_markdown_file_that_a_crate_includes_still_selects_that_crate"),
+        ("tools/ci/readers.py", "if GATED.match(path):", "if False:",
+         "test_a_markdown_file_inside_a_tree_that_a_gate_walks_selects_as_before"),
+        ("tools/ci/readers.py", "not (self.root / path).is_file() or ", "",
+         "test_a_markdown_file_that_is_gone_selects_what_it_did_before"),
+        ("tools/ci/readers.py", "                    return None\n        controls", "                    continue\n        controls",
+         "test_a_reader_that_is_no_crate_and_no_first_stage_test_selects_everything_as_before"),
+        ("tools/ci/readers.py", "return None    # which", "continue    # which",
+         "test_a_walk_over_markdown_files_that_is_not_listed_is_unknown"),
+        ("tools/ci/plan.py", "        self.stack_files += sorted(stack)\n", "",
+         ("test_a_markdown_file_that_a_crate_includes_still_selects_that_crate",
+          "test_a_name_in_a_string_counts_beside_the_source_and_with_its_folder",
+          "test_a_planted_bug_in_a_markdown_file_selects_the_crate_of_its_row"))):
+    CONTROLS.append((rel, old, new, "test_plan.Prose", test))
 COPY += ["rattle/bootstrap/notices.sh", "rattle/bootstrap/windows.sh", "rattle/bootstrap/release"]
 # What test_prove.py of cargo-rattle compares its own numbers with.
 COPY += ["rattle/compiler/backend/codegen/optimizing/worker/src/zeroed.windows.rt", "rattle/compiler/limits/src/lib.rt"]
@@ -3084,6 +3163,59 @@ def apply(base, rel, old, new):
     path.write_text(text.replace(old, new, 1), encoding="utf-8")
 
 
+# A red night with random input opens an issue, and the issue holds no finding.
+CONTROLS += [
+    (CI + "lanes.py", "    if number is not None:\n        must(\"could not comment on the issue\", gh(\"issue\", \"comment\", str(number), \"--repo\", repo, \"--body\", text,",
+     "    if False:\n        must(\"could not comment on the issue\", gh(\"issue\", \"comment\", str(number), \"--repo\", repo, \"--body\", text,",
+     "test_lanes", "test_an_open_issue_gets_a_comment_and_no_second_issue"),
+    (".github/workflows/nightly-fuzz.yml", "needs: [gate, fuzz-linux, fuzz-windows, fuzz-main, summary, summary-main]\n    if: ${{ always() && github.ref",
+     "needs: [gate, summary]\n    if: ${{ always() && github.ref", "test_lanes", "test_every_job_of_a_night_is_one_that_the_alert_waits_for"),
+    (".github/workflows/nightly-stack-fuzz.yml", '*" failure "*) ;;', '*" never "*) ;;',
+     "test_lanes", "test_the_alert_speaks_for_a_failed_night_and_not_for_one_that_gave_way"),
+    (".github/workflows/nightly-packages.yml", "always() && github.ref == 'refs/heads/main' && github.event_name", "always() && github.event_name",
+     "test_lanes", "test_the_alert_runs_for_main_only_and_never_closes_or_passes_a_finding"),
+]
+
+# An artifact that is gone after a day makes "re-run failed jobs" start over.
+CONTROLS += [
+    (".github/actions/compiler/action.yml", "retention-days: 3", "retention-days: 1",
+     "test_workflow_rules", "test_no_artifact_is_gone_after_one_day"),
+]
+
+# Only the free standard runners.
+CONTROLS += [
+    (CI + "workflow_rules.py", "for label in labels if label not in RUNNERS]", "for label in labels if not label]",
+     "test_workflow_rules", ("test_a_billed_a_private_or_a_made_up_runner_is_refused", "test_every_os_of_a_matrix_is_looked_at")),
+    (CI + "workflow_rules.py", "            if not labels:\n", "            if False:\n",
+     "test_workflow_rules", "test_a_matrix_that_writes_out_no_os_is_refused"),
+]
+
+# rustc's errors become annotations.
+CONTROLS += [
+    (".github/actions/setup/rustc-matcher.json", '"file": 1, "line": 2', '"file": 2, "line": 1',
+     "test_workflow_rules", "test_it_reads_the_file_the_line_and_the_message"),
+    (".github/actions/setup/action.yml", '"::add-matcher::', '"add-matcher ',
+     "test_workflow_rules", "test_the_action_registers_it_when_it_sets_up_rust"),
+]
+
+# Only listed tests get a second try, and it is said.
+CONTROLS += [
+    (CI + "flaky.py", 'out = ["--flaky_test_attempts=1"]', 'out = ["--flaky_test_attempts=2"]',
+     "test_flaky", ("test_with_an_empty_list_every_test_has_one_try", "test_only_the_listed_tests_have_two_and_their_flag_comes_last")),
+    (CI + "flaky.py", 're.escape(l) + "$" for l', 're.escape(l) for l',
+     "test_flaky", "test_only_the_listed_tests_have_two_and_their_flag_comes_last"),
+    (CI + "bazel_select.py", "    if again:\n        print(flaky.note(again))", "    if False:\n        print(flaky.note(again))",
+     "test_flaky", "test_a_green_shard_says_so_in_the_summary"),
+]
+
+# The run of ci.yml of a closed pull request is cancelled.
+CONTROLS += [
+    (".github/workflows/cancel-closed.yml", "      cancel-in-progress: true\n", "      cancel-in-progress: false\n",
+     "test_workflow_rules", "test_it_joins_the_group_that_ci_gives_a_pull_request"),
+    (".github/workflows/cancel-closed.yml", "    types: [closed]\n", "    types: [closed, opened]\n",
+     "test_workflow_rules", "test_it_is_one_job_for_a_closed_pull_request_with_no_token"),
+]
+
 # The advice after a call with a `&mut` argument reads signatures from code alone.
 _CARGO_RATTLE = "stack/cargo-rattle/cargo-rattle"
 CONTROLS += [
@@ -3112,6 +3244,65 @@ CONTROLS += [
     # A bracket inside the parameter list ends it.
     (_CARGO_RATTLE, '            if not depth:\n                break', '            if c == ")":\n                break',
      "test_advice_after_call.Advice", "test_an_argument_after_a_type_in_brackets_is_found"),
+]
+
+# The checks that ran only by hand before (extra_proofs.py, stack_rattle.py, antt-mathlib): rows in a block of their own.
+CONTROLS += [
+    # The proofs of the stack workspaces are no longer selected on a pull request.
+    (CI + "plan.py", '                self.bazel_pkgs.add(path.rpartition("/")[0])', '                pass',
+     "test_plan", "test_every_proof_input_of_a_stack_workspace_selects_the_bazel_jobs_and_reach_py_finds_its_proofs"),
+    # The AnTT files of win-model select the Lean job alone.
+    (CI + "plan.py", '            self.win_antt = True', '            pass',
+     "test_plan", "test_the_antt_files_of_the_windows_models_select_the_job_that_checks_them"),
+    # The disk model's planted errors are no longer run.
+    (".github/workflows/ci.yml", '        run: python3 -B tools/ci/extra_proofs.py disk antt/target/release/antt\n', '        run: true\n',
+     "test_extra_proofs", "test_the_job_of_the_release_build_runs_both"),
+    # A group of planted errors that fails is forgotten.
+    (CI + "extra_proofs.py", '        if run(command, cwd=root):', '        if run(command, cwd=root) and False:',
+     "test_extra_proofs", ("test_every_group_runs_also_after_one_has_failed", "test_every_library_is_checked_and_a_refused_one_is_a_failure")),
+    # Nothing found to check is a pass.
+    (CI + "extra_proofs.py", '    if not todo:', '    if False:',
+     "test_extra_proofs", ("test_no_group_is_a_failure", "test_no_library_is_a_failure")),
+    # The crates of stack/ are no longer built with Rattle.
+    (CI + "plan.py", '        jobs += ["stack-rattle"]', '        jobs += []', "test_plan",
+     ("test_a_change_to_a_stack_crate_requires_it_to_be_built_with_rattle", "test_a_change_to_what_stack_is_built_with_runs_every_crate_under_rattle")),
+    # A stale compiler of main is not built anew for a change to stack/ alone.
+    (".github/workflows/ci.yml", "((fromJSON(needs.plan.outputs.plan).bazel.run || fromJSON(needs.plan.outputs.plan).stack.rattle) && needs", "(fromJSON(needs.plan.outputs.plan).bazel.run && (needs",
+     "test_plan", "test_a_compiler_that_main_lacks_is_built_for_a_change_to_stack_alone"),
+    # A crate that does not build under Rattle passes as long as its tests are not asked for.
+    (CI + "stack_rattle.py", '        return None if base is None else "`cargo', '        return None if True else "`cargo',
+     "test_stack_rattle", ("test_a_crate_that_built_in_the_base_and_does_not_now_is_red", "test_a_new_crate_has_to_pass")),
+    # What failed in the base is not looked at, so every failure there hides every failure here.
+    (CI + "stack_rattle.py", 'n > (base or {}).get(t, 0)', 'n > (base or head).get(t, 0)',
+     "test_stack_rattle", ("test_a_test_that_fails_now_is_red_and_one_that_failed_before_is_not", "test_a_new_crate_has_to_pass")),
+    # Failures are compared by name alone, so a second example of one item that fails now goes unseen.
+    (CI + "stack_rattle.py", 'n > (base or {}).get(t, 0)', 't not in (base or {})', "test_stack_rattle",
+     "test_a_second_doc_test_that_fails_on_the_same_item_is_red"),
+    # The first test program that fails hides what the later ones would say.
+    (CI + "stack_rattle.py", '"test", "--no-fail-fast",', '"test",', "test_stack_rattle",
+     "test_cargo_rattle_test_runs_every_test_program_in_head_and_base"),
+    # rattle.sh's answer is dropped.
+    (CI + "stack_rattle.py", 'return 1 if problems or script else 0', 'return 1 if problems else 0',
+     "test_stack_rattle", "test_rattle_sh_alone_makes_it_red"),
+    # A change to cargo-rattle alone runs no crate under Rattle.
+    (CI + "plan.py", "            self.rattle_tools = True\n", "            pass\n", "test_plan", "test_a_change_to_what_stack_is_built_with_runs_every_crate_under_rattle"),
+    # The formatter's tests may be skipped.
+    (CI + "stack_rattle.py", 'if "skipped" in said or not', 'if False and not', "test_stack_rattle", "test_tests_of_the_formatter_that_are_skipped_are_red"),
+    # A formatter that does not build, or fails, is dropped from the problems.
+    (CI + "stack_rattle.py", '[f"rattle_format: {why}"] if why else []', '[]', "test_stack_rattle",
+     ("test_a_formatter_that_does_not_build_or_fails_its_tests_is_red", "test_tests_of_the_formatter_that_are_skipped_are_red")),
+    # The proofs of mathlib are checked by no job again.
+    (CI + "plan.py", '        jobs += ["antt-mathlib"]', '        jobs += []', "test_plan", "test_a_change_to_mathlib_or_to_what_it_reads_requires_its_proofs_to_be_checked"),
+    (".github/workflows/ci.yml", 'run.sh library - "$RUNNER_TEMP/mathlib"', 'run.sh library - "$RUNNER_TEMP/mathlib" || true', "test_plan", "test_a_change_to_mathlib_or_to_what_it_reads_requires_its_proofs_to_be_checked"),
+]
+
+# The Actions cache holds no CodeQL database.
+CONTROLS += [
+    # The scans save a database a push again, or what they extract instead.
+    (".github/workflows/codeql.yml", "      CODEQL_OVERLAY_DATABASE_MODE: none\n", "",
+     "test_workflow_rules.TriggersOfMain", "test_the_scans_store_no_database_in_the_actions_cache"),
+    (".github/workflows/codeql.yml", "          trap-caching: false\n", "",
+     "test_workflow_rules.TriggersOfMain", "test_the_scans_store_no_database_in_the_actions_cache"),
 ]
 
 # Where the test modules of the controls are. The last two are for a module that no other folder has, and for bugs in cargo-rattle.

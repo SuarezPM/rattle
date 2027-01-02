@@ -421,6 +421,20 @@ class Refusals(FmtBase):
                 self.assertFalse(str(name).startswith(str(folder)), name)
 
 
+class UnreadableManifest(FmtBase):
+    """A Rattle.json that is empty, not UTF-8 or cut off is named, not a traceback (#1422)."""
+
+    def test_an_unreadable_manifest_is_named_and_exits_with_1(self):
+        folder = self.project()
+        for label, data in [("empty", b""), ("not UTF-8", b"\xff\xfe\xd5\x7b"), ("cut off", b'{"name":')]:
+            with self.subTest(case=label):
+                (folder / "Rattle.json").write_bytes(data)
+                code, _, err = self.fmt(folder)
+                self.assertEqual(code, 1)
+                self.assertIn("is not readable", err)
+                self.assertNotIn("Traceback", err)
+
+
 class WhereTheFormatterIs(Base):
     """Beside the compiler; in a checkout where the build puts it; else a sentence."""
 

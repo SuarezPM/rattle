@@ -56,10 +56,10 @@ jobs:
       contents: read
       security-events: write
     env:
-      # No saved databases for JavaScript. A scan of main saves one for pull requests to build on (about 20 MB a push, 1.7 GB of
-      # the 10 GB of Actions cache on 30 December 2026), and no pull request scans JavaScript. An empty value leaves the
-      # action's own choice, which Python keeps.
-      CODEQL_OVERLAY_DATABASE_MODE: ${{ matrix.language == 'javascript-typescript' && 'none' || '' }}
+      # No saved databases. A scan of main saved one for pull requests to build on, some 115 MB a push for Python alone: 81 of
+      # them were 9.3 of the 10.7 GB in the Actions cache on 2 January 2027, and GitHub threw out what other jobs read.
+      # Without it a pull request scans its Python in full, some two minutes longer.
+      CODEQL_OVERLAY_DATABASE_MODE: none
     strategy:
       fail-fast: false
       matrix:
@@ -73,8 +73,8 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: none
-          # Without the saved database the action would cache what it extracts instead, which main never reads back.
-          trap-caching: ${{ matrix.language == 'javascript-typescript' && 'false' || '' }}
+          # Without the saved database the action would cache what it extracts instead, which no later scan needs.
+          trap-caching: false
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: /language:${{ matrix.language }}

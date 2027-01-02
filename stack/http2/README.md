@@ -92,5 +92,3 @@ Four libFuzzer targets, built with rustc and linked with the libFuzzer of clang 
 | `primitives` | any bytes as Huffman strings and integers | what is coded comes back; the Huffman reader takes only the coding its writer makes | 20 minutes, 65.3 million runs, nothing found |
 
 They ran on Linux arm64, in a container with 2 CPUs of a virtual machine on an Apple M1 Pro, two at a time (rustc 1.101.0, clang 14.0.6).
-
-rustc 1.100.1 crashes with the coverage flags of `run.sh`; `RUSTUP_TOOLCHAIN=1.90.0` works.

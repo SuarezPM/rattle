@@ -668,12 +668,12 @@ class FuzzWorkflow(NightShape, unittest.TestCase):
         self.assertNotIn("fuzz-found", self.text)
         self.assertNotIn("out/found", self.text)
         uploads = [step for step in re.split(r"(?m)^      - ", self.text) if "actions/upload-artifact@" in step]
-        self.assertEqual(len(uploads), 2)
+        self.assertEqual(len(uploads), 3)
         for step in uploads:
             self.assertEqual(re.findall(r"(?m)^ +path: (.+)$", step), ["${{ runner.temp }}/out/result.json"])
 
     def test_a_shard_stops_its_chunks_well_before_its_job_is_cut_off(self):
-        self.assertEqual(self.text.count("--minutes 50"), 2)
+        self.assertEqual(self.text.count("--minutes 50"), 3)
 
     def test_it_uses_the_newest_release_and_checks_its_sum(self):
         self.assertIn("free_night.py release", self.text)
@@ -690,6 +690,70 @@ class FuzzWorkflow(NightShape, unittest.TestCase):
     def test_it_never_runs_the_package_runner(self):
         self.assertNotIn("crater.py", self.text)
 
+
+
+class MainCompiler(unittest.TestCase):
+    """The shards with main's compiler: other programs than the release's, their own summary, and the job that feeds it."""
+
+    def rows(self, tmp, shards, main=True, **change):
+        date = datetime.date(2026, 12, 23)
+        for shard in shards:
+            start = F.seed_start(date, shard) + (F.MAIN_OFFSET if main else 0)
+            row = F.empty_result(shard, date, start)
+            row.update(seeds=8, status=0, counts={"default same": 8, "interp same": 1}, **change)
+            folder = Path(tmp) / str(shard)
+            folder.mkdir()
+            (folder / "result.json").write_text(json.dumps(row), encoding="utf-8")
+
+    def summary(self, shards, results="success success", **kw):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.rows(tmp, shards, **kw)
+            return F.fuzz_sum(tmp, "a" * 40, results, main=True)
+
+    def test_its_seeds_are_never_those_of_the_release(self):
+        self.assertEqual(F.MAIN_OFFSET * 2, F.STRIDE)
+        args, release = Shard().make(index=0, minutes=0, main=True), Shard().make(index=0, minutes=0)
+        with tempfile.TemporaryDirectory() as tmp:
+            args.out, release.out = Path(tmp, "a"), Path(tmp, "b")
+            first = F.fuzz_shard(args)[0]["first_seed"]
+            self.assertEqual(first - F.fuzz_shard(release)[0]["first_seed"], F.MAIN_OFFSET)
+
+    def test_all_four_shards_are_green_and_say_which_compiler(self):
+        text, red = self.summary(range(4))
+        self.assertFalse(red, text)
+        self.assertIn("## Nightly fuzz, main's compiler", text)
+        self.assertIn("built by main from the tree of `aaaaaaaaaaaa`", text)
+        self.assertIn("4 of 4 shards reported", text)
+
+    def test_a_missing_shard_a_difference_and_a_release_result_are_red(self):
+        self.assertTrue(self.summary(range(3))[1])
+        with tempfile.TemporaryDirectory() as tmp:
+            self.rows(tmp, range(4))
+            path = Path(tmp, "2", "result.json")
+            row = json.loads(path.read_text(encoding="utf-8"))
+            row["counts"] = {"default differs": 1, "default same": 7, "interp same": 1}
+            path.write_text(json.dumps(row), encoding="utf-8")
+            text, red = F.fuzz_sum(tmp, "a" * 40, "success failure", main=True)
+        self.assertTrue(red)
+        self.assertIn("**A difference.**", text)
+        self.assertIn("Wrong seed range", self.summary(range(4), main=False)[0])
+
+    def test_a_night_that_gave_way_is_green_and_one_where_no_shard_reported_is_not(self):
+        self.assertFalse(self.summary([], "success skipped")[1])
+        self.assertTrue(self.summary([], "success failure")[1])
+
+    def test_the_job_takes_the_compiler_of_exactly_this_commit_and_runs_for_main_only(self):
+        job = FUZZ[FUZZ.index("\n  fuzz-main:\n"):FUZZ.index("\n  summary:\n")]
+        self.assertIn("github.ref == 'refs/heads/main' && needs.gate.outputs.go == 'true'", job)
+        self.assertIn('compiler.py key --rev HEAD --root .', job)
+        self.assertIn("compiler-key: ${{ steps.compiler.outputs.key }}", job)
+        self.assertIn(f"index: [{', '.join(map(str, range(F.MAIN_SHARDS)))}]", job)
+        self.assertIn("fuzz-shard --main ", job)
+        self.assertIn("    permissions:\n      actions: read\n      contents: read\n", job)
+        summary = FUZZ[FUZZ.index("\n  summary-main:\n"):]
+        self.assertIn("needs: [gate, fuzz-main]", summary)
+        self.assertIn("fuzz-main-result-*", summary)
+        self.assertIn("--main ", summary)
 
 if __name__ == "__main__":
     unittest.main()

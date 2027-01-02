@@ -92,5 +92,3 @@ libFuzzer targets, built with rustc and linked with the libFuzzer of clang (no c
 | `conn` | sealed and coalesced client packets, with delays and a server flight after the ClientHello | one ClientHello at most, each reply opens, packet sizes, CRYPTO bytes at each offset, the byte budget, timers and silence after the end |
 
 On Linux (2 vCPUs of an Intel Xeon at 2.20 GHz, rustc 1.90.0, clang 18.1.3), each target but `conn` ran 5 minutes under libFuzzer (`frame` 4.8 million inputs, `qpack` 0.39 million, `packet` 5.8 million), and nothing was found.
-rustc 1.100.1 crashes with the coverage flags of
-`run.sh`; `RUSTUP_TOOLCHAIN=1.90.0` works.

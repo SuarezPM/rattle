@@ -31,6 +31,7 @@ Some of the older notes have bare numbers in their text that don't fit the issue
 |---|---|---|
 | [0058-front-end](0058-front-end.md) | A front end and UI library | [#35](https://github.com/rattle-foundation/rattle/issues/35) |
 | [0672-target-identity](0672-target-identity.md) | What a proof covers on each target | [#661](https://github.com/rattle-foundation/rattle/issues/661) |
+| [1296-ios-target](1296-ios-target.md) | An unproved library for the ARM64 iOS Simulator | [#1160](https://github.com/rattle-foundation/rattle/issues/1160) |
 | [0000-antt-agent-tools](0000-antt-agent-tools.md) | AnTT run reports for editors and agents, over MCP | None yet |
 | [0000-diagnostic-index](0000-diagnostic-index.md) | A versioned index of the diagnostics of one AnTT run | None yet |
 | [0000-environment-changes](0000-environment-changes.md) | `env::set_var` and `env::remove_var` | None yet |
@@ -47,4 +48,4 @@ Some of the older notes have bare numbers in their text that don't fit the issue
 | [0000-wasm-target](0000-wasm-target.md) | WebAssembly with WASI | [#34](https://github.com/rattle-foundation/rattle/issues/34) |
 | [0000-windows-target](0000-windows-target.md) | Windows x86-64, as target and host | [#30](https://github.com/rattle-foundation/rattle/issues/30) |
 
-An accepted RFC is renamed to its PR number (step 4), so only 0058 and 0672 are accepted so far. The files that still start with `0000-` are proposals.
+An accepted RFC is renamed to its PR number (step 4), so only 0058, 0672 and 1296 are accepted so far. The files that still start with `0000-` are proposals.

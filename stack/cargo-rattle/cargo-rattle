@@ -22566,7 +22566,10 @@ def fmt_files(args):
                 wrong.append((path, "no such file or folder"))
     else:
         manifest = find_manifest(getattr(args, "manifest_path", None))
-        data = _manifest_json(_read_manifest(manifest))
+        try:
+            data = _manifest_json(_read_manifest(manifest))
+        except (OSError, ValueError) as e:
+            die("%s is not readable: %s" % (manifest, e))
         crates = data.get("crates") if type(data) is dict else None
         if type(crates) is not dict or not crates:
             die("%s has no `crates`: `cargo rattle fmt` formats a package (name files or a folder to format "

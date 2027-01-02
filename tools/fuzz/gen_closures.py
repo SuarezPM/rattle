@@ -48,7 +48,9 @@ class Closures:
             elif pick == 1:
                 text += f".filter(|&x| {cond()})"
             elif pick == 2:
-                text += f".take({k + 2})"
+                # As in gen_counted.py: rustc may not run the closure of a `map` for what is skipped before a `take`.
+                if ".skip(" not in text.partition(".map(")[2]:
+                    text += f".take({k + 2})"
                 rev_ok = False
             elif pick == 3:
                 text += f".skip({k})"
@@ -87,6 +89,8 @@ class Closures:
                      f".reduce(|a, b| a.wrapping_sub(b)).unwrap_or({lit})", f".try_fold({lit}, |a, x| a.checked_add(x)).unwrap_or({lit})",
                      f".min_by(|a, b| b.cmp(a)).unwrap_or({lit})", f".take(8).map(|x| x & 3).sum::<@>()"]
         terminal = terminals[tail].replace("@", t)
+        if ".skip(" in text.partition(".map(")[2]:
+            terminal = terminal.removeprefix(".take(8)")
         return f"({text}{terminal})", t
 
     def closures_statement(self, kind, scope, depth, loops, ret):

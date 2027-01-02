@@ -618,7 +618,7 @@ The yes also rests on things that the checker cannot check about itself:
 
 - The compiler's own checker, which is not itself verified.
 - The proofs of the logic and of the standard library. This package carries them as files that were made when it was built. The first `prove` checks every one against its list of checksums. A later one looks only whether the file system says that a file changed since (`cargo rattle prove --check-kit` reads them all again). That shows that the files are whole, and not who made them.
-- To trust none of the prebuilt proofs, run `cargo rattle prove --recheck`. It checks the logic and the standard library again from their texts, which come from this package too. That takes about 4 minutes on 16 cores, and much longer on fewer (about 18 minutes on 4). It prints a line for each step. It needs up to 10 GB of disk in `target/`.
+- To trust none of the prebuilt proofs, run `cargo rattle prove --recheck`. It checks the logic and the standard library again from their texts, which come from this package too. That takes about 4 minutes on 16 cores, and much longer on fewer (10 to 11 minutes on 4, with 0.1.0). It prints a line for each step. It needs up to 10 GB of disk in `target/`.
 
 `cargo rattle prove` does not cover everything yet. [Its README](../../stack/cargo-rattle/README.md#prove-a-package) lists what it does not support yet.
 

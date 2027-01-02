@@ -63,7 +63,11 @@ class Counted:
                 seen.append(n)
                 text += f".map(|{x}: {t}| {{ {n} = {n}.wrapping_add(1); {x}.wrapping_add({n} as {t}) }})"
             elif pick == 4:
-                text += f".{rng.choice(['take', 'skip'])}({rng.randint(0, 5)})"
+                adapter = f".{rng.choice(['take', 'skip'])}({rng.randint(0, 5)})"
+                # Over a slice, rustc's `take` runs no closure of a `map` for what an inner `skip` passes over if nothing is
+                # left to take; its `for` loop and Rattle run it. So no `take` goes behind a `skip` behind a `map`.
+                if not (adapter.startswith(".take") and ".skip(" in text.partition(".map(")[2]):
+                    text += adapter
             elif pick == 5:
                 text += f".{rng.choice(['take_while', 'skip_while'])}(|&{x}: &{t}| {self.cond(inner, 1)})"
             elif pick == 6:

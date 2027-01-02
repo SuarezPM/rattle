@@ -4,16 +4,20 @@
 import contextlib
 import io
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import plan as P  # noqa: E402
+import readers  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 GRAPH = {
@@ -31,6 +35,94 @@ TIMINGS = {"antt": {"core": 100.0, "elab": 600.0, "cli": 50.0, "lone": 20.0}}
 def plan(files, event="pull_request", graph=GRAPH, timings=TIMINGS, root=ROOT, draft=False, pinned=False):
     """`pinned=False`: whatever tools/ci/compiler.json says today, a plan is tested as if no compiler were pinned."""
     return P.build(files, event, graph, root=root, timings=timings, draft=draft, pinned=pinned)
+
+
+class Prose(unittest.TestCase):
+    """A Markdown file of stack/ or antt/ selects the crates that read it (tools/ci/readers.py)."""
+
+    GRAPH = {"core": ("antt/crates/core", set()), "elab": ("antt/crates/elab", {"core"}), "antt": ("antt/crates/antt", {"elab"})}
+
+    def tree(self, files):
+        import tempfile
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        root = Path(d.name).resolve()
+        files = {"stack/controls.py": "CONTROLS = []\n", **files}
+        for name, text in files.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text, encoding="utf-8")
+        return root
+
+    def selected(self, files, changed):
+        p = P.Plan(self.GRAPH, {"ws": set(), "app": {"ws"}, "lone": set()}, {}, {}, root=self.tree({changed: "prose\n", **files}))
+        p.add(changed)
+        return sorted(p.antt_changed), p.antt_all, p.stack_files
+
+    def test_a_markdown_file_that_a_crate_includes_still_selects_that_crate(self):
+        files = {"stack/ws/src/tests.rs": 'const R: &str = include_str!("../README.md");\n'}
+        self.assertEqual(self.selected(files, "stack/ws/README.md")[2], ["stack/ws/src/tests.rs"])
+        files = {"antt/crates/core/src/lib.rs": '#![doc = include_str!("../../../tools/x/DOC.md")]\n'}
+        self.assertEqual(self.selected(files, "antt/tools/x/DOC.md")[:2], (["core"], False))
+
+    def test_a_markdown_file_inside_a_tree_that_a_gate_walks_selects_as_before(self):
+        for path in ("antt/lib/src/NOTES.md", "antt/lib/native/src/NOTES.md", "antt/port/collections/src/NOTES.md",
+                     "antt/mathlib/src/deep/NOTES.md", "antt/fixtures/surface/accept/NOTES.md"):
+            self.assertTrue(self.selected({}, path)[1], path)
+        for path in ("stack/ws/src/NOTES.md", "stack/ws/proofs/NOTES.md", "stack/ws/specs/NOTES.md"):
+            self.assertEqual(self.selected({}, path)[2], [path], path)
+        # the documents beside those trees are free
+        for path in ("antt/lib/NOTES.md", "antt/port/collections/README.md", "antt/mathlib/DETAILS.md", "stack/ws/NOTES.md"):
+            self.assertEqual(self.selected({}, path), ([], False, []), path)
+
+    def test_a_markdown_file_that_is_gone_selects_what_it_did_before(self):
+        p = P.Plan(self.GRAPH, {"ws": set()}, {}, {}, root=self.tree({}))
+        p.add("antt/tools/x/README.md")
+        self.assertTrue(p.antt_all)
+
+    def test_a_markdown_file_that_nothing_reads_selects_nothing(self):
+        files = {"stack/ws/src/lib.rs": '// see "../README.md"\nfn f() {}\n', "antt/crates/core/src/lib.rs": 'fn md() {}\n'}
+        for path in ("stack/README.md", "stack/lone/README.md", "antt/mathlib/DETAILS.md", "antt/tools/x/README.md"):
+            self.assertEqual(self.selected(files, path), ([], False, []), path)
+
+    def test_a_name_in_a_string_counts_beside_the_source_and_with_its_folder(self):
+        files = {"stack/app/src/tests.rs": 'read("README.md")\n', "stack/ws/src/t.rs": 'p.join("lone").join("DOC.md")\n'}
+        self.assertEqual(self.selected(files, "stack/app/README.md")[2], ["stack/app/src/tests.rs"])
+        self.assertEqual(self.selected(files, "stack/lone/DOC.md")[2], ["stack/ws/src/t.rs"])
+        self.assertEqual(self.selected(files, "stack/ws/README.md")[2], [])
+
+    def test_a_planted_bug_in_a_markdown_file_selects_the_crate_of_its_row(self):
+        files = {"stack/controls.py": 'CONTROLS = [("ws", "ws/README.md", "a", "b", "t")]\n'}
+        self.assertEqual(self.selected(files, "stack/ws/README.md")[2], ["stack/ws/README.md"])
+
+    def test_a_reader_that_is_no_crate_and_no_first_stage_test_selects_everything_as_before(self):
+        files = {"stack/test.sh": 'cat "README.md"\n'}
+        self.assertEqual(self.selected(files, "stack/README.md")[2], ["stack/README.md"])
+        files = {"antt/devloop.sh": 'cat "tools/x/README.md"\n'}
+        self.assertTrue(self.selected(files, "antt/tools/x/README.md")[1])
+
+    def test_a_walk_over_markdown_files_that_is_not_listed_is_unknown(self):
+        files = {"antt/crates/core/src/lib.rs": 'if p.extension().is_some_and(|e| e == "md") {}\n'}
+        self.assertTrue(self.selected(files, "antt/tools/x/README.md")[1])
+
+    def test_what_the_fixture_gate_walks_over_selects_its_crate(self):
+        files = {"antt/crates/antt/tests/fixture_gate.rs": 'match x { Some("md") => {} }\n'}
+        self.assertEqual(self.selected(files, "antt/mathlib/DETAILS.md")[:2], ([], False))
+
+    def test_every_source_of_this_tree_that_walks_over_markdown_files_is_listed(self):
+        found = {name for area in readers.AREAS for name, text in readers.sources(ROOT, area) if readers.BY_ENDING.search(text)}
+        self.assertEqual(found - set(readers.WALKERS), set())
+
+    def test_what_a_change_to_these_documents_of_this_tree_selects(self):
+        if not (ROOT / "antt/mathlib/DETAILS.md").is_file():
+            self.skipTest("a copy of the tools alone, as controls.py makes one")
+        for path in ("antt/mathlib/DETAILS.md", "antt/tools/proved-to-lean/README.md", "stack/crypto/README.md",
+                     "stack/cargo-rattle/README.md"):
+            p = plan([path], graph=self.GRAPH)
+            self.assertEqual((p["antt"]["crates"], p["stack"]["run"]), ([], False), path)
+        for path, crate in (("stack/GUIDE.md", "guide"), ("stack/README.md", "app"), ("stack/ws/README.md", "ws")):
+            stack = plan([path], graph=self.GRAPH)["stack"]
+            self.assertFalse(stack["all"], path)
+            self.assertIn(crate, stack["crates"], path)
 
 
 class Selection(unittest.TestCase):
@@ -376,10 +468,10 @@ class Workflow(unittest.TestCase):
 
     def test_every_required_job_is_a_job_of_the_workflow(self):
         bazel = {"run": True, "enabled": True, "compiler": True}
-        every = P.required_jobs({"antt": {"run": True, "fast": ["a"], "slow": ["b"], "lib": True}, "bazel": bazel, "lean": ["x86-model"],
-                                 "stack": {"run": True, "controls": True}, "x86run": True, "ci": True}, "pull_request")
-        every += P.required_jobs({"antt": {"run": True, "fast": [], "slow": [], "lib": True}, "bazel": bazel, "lean": [],
-                                  "stack": {"run": True, "controls": True}, "x86run": True, "ci": True}, "merge_group")
+        every = P.required_jobs({"antt": {"run": True, "fast": ["a"], "slow": ["b"], "lib": True, "mathlib": True}, "bazel": bazel, "lean": ["x86-model"],
+                                 "stack": {"run": True, "controls": True, "rattle": True}, "x86run": True, "ci": True}, "pull_request")
+        every += P.required_jobs({"antt": {"run": True, "fast": [], "slow": [], "lib": True, "mathlib": True}, "bazel": bazel, "lean": [],
+                                  "stack": {"run": True, "controls": True, "rattle": True}, "x86run": True, "ci": True}, "merge_group")
         for job in set(every) | set(P.ALWAYS):
             self.assertIn(job, self.jobs)
 
@@ -391,6 +483,79 @@ class Workflow(unittest.TestCase):
     def test_ci_ok_runs_even_when_a_job_failed_or_was_cancelled(self):
         block = self.text[self.text.index("\n  ci-ok:\n"):]
         self.assertIn("\n    if: ${{ always() }}\n", block)
+
+    def test_main_is_tested_after_a_merge_one_run_at_a_time_and_since_the_last_green_one(self):
+        self.assertIn("\n  push:\n    branches: [main]\n", self.text)
+        group = re.search(r"^  group: (.*)$", self.text, re.M)[1]
+        self.assertIn("github.event_name == 'push' && 'main-after-merge'", group)
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n", self.text)
+        plan_job = self.text[self.text.index("\n  plan:\n"):self.text.index("\n  stage1-repo:\n")]
+        self.assertIn('lanes.py" since --repo "$REPO" --workflow ci.yml', plan_job)
+        self.assertIn('merge-base --is-ancestor "$green" HEAD', plan_job)
+        self.assertIn('if [ "$EVENT" = push ] && [ -n "$SINCE" ]; then args+=(--base "$SINCE" --head HEAD); fi', plan_job)
+        self.assertIn('case "$EVENT" in pull_request) base=$(git rev-parse HEAD^1) ;; push) base=$SINCE ;; esac', self.text)
+        self.assertIn('base="${MG_BASE:-${SINCE:-$(git rev-parse HEAD^1)}}"', self.text)
+        # what already fails is excused only if it failed at the last green run, not merely one merge ago
+        self.assertIn('git archive "${SINCE:-HEAD^1}" stack rattle/examples', self.text)
+        self.assertIn("fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}\n", self.text)
+
+    def test_without_a_green_run_after_a_merge_nothing_is_taken_for_checked(self):
+        """The step itself, on a history of a green commit, a merge that began the runs, and two merges after it."""
+        if os.name == "nt" or not shutil.which("bash"):
+            self.skipTest("bash is not installed")
+        job = self.text[self.text.index("\n      - id: since\n"):self.text.index("\n      - id: plan\n")]
+        script = textwrap.dedent(job[job.index("        run: |\n") + len("        run: |\n"):])
+        with tempfile.TemporaryDirectory() as tmp:
+            subject, tools = Path(tmp, "subject"), Path(tmp, "tools/ci")
+            tools.mkdir(parents=True)
+            (subject / ".github/workflows").mkdir(parents=True)
+
+            def git(*a):
+                return subprocess.run(["git", "-C", str(subject), "-c", "user.name=t", "-c", "user.email=t@invalid", *a], check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            def commit(text):
+                (subject / ".github/workflows/ci.yml").write_text(text, encoding="utf-8")
+                git("add", "-A")
+                git("commit", "-qm", "c", "--allow-empty")
+                return git("rev-parse", "HEAD")
+
+            git("init", "-q")
+            before = commit("on: x\n")
+            began = commit("group: main-after-merge\n")
+            commit("group: main-after-merge\n# more\n")
+            commit("group: main-after-merge\n# more\n")
+            for said, status, wanted in (("", 0, ("", before)), (began, 0, (began, began)), ("f" * 40, 0, ("", before)),
+                                         ("", 1, None)):
+                (tools / "lanes.py").write_text(f"import sys\nprint({said!r})\nsys.exit({status})\n", encoding="utf-8")
+                out = Path(tmp, "out")
+                out.write_text("", encoding="utf-8")
+                done = subprocess.run(["bash", "-e", "-c", script], cwd=tmp, capture_output=True, text=True, timeout=60,
+                                      env={**os.environ, "DIR": tmp, "REPO": "o/r", "GITHUB_OUTPUT": str(out),
+                                           "GITHUB_STEP_SUMMARY": str(Path(tmp, "summary"))})
+                with self.subTest(said=said, status=status):
+                    if wanted is None:
+                        self.assertNotEqual(done.returncode, 0)
+                        self.assertEqual(out.read_text(encoding="utf-8"), "")
+                    else:
+                        self.assertEqual(done.returncode, 0, done.stderr)
+                        self.assertEqual(out.read_text(encoding="utf-8"), f"base={wanted[0]}\nfrom={wanted[1]}\n")
+        for name in ("stage1-repo", "stack-rattle"):
+            body = self.text[self.text.index(f"\n  {name}:\n"):]
+            self.assertIn("SINCE: ${{ needs.plan.outputs.from }}\n", body[:body.index("python3 -B tools/")], name)
+
+    def test_a_push_with_a_base_selects_what_changed_since_and_without_one_everything(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp, "plan.json")
+            with mock.patch.object(P, "load_graph", return_value={}), mock.patch.object(P, "changed_files", return_value=["docs/ci.md"]), \
+                    mock.patch.object(P, "controls_before", return_value=None):
+                self.assertEqual(P.main(["--event", "push", "--base", "HEAD", "--out", str(out)]), 0)
+                since = json.loads(out.read_text(encoding="utf-8"))
+                self.assertEqual(P.main(["--event", "push", "--out", str(out)]), 0)
+                whole = json.loads(out.read_text(encoding="utf-8"))
+        self.assertFalse(since["full"], since["reasons"])
+        self.assertEqual(since["event"], "push")
+        self.assertIn("the changed paths could not be read", whole["reasons"])
 
     def test_the_planner_and_the_gate_come_from_the_base_of_the_change(self):
         plan_job = self.text[self.text.index("\n  plan:\n"):self.text.index("\n  stage1-repo:\n")]
@@ -414,9 +579,9 @@ class Workflow(unittest.TestCase):
         gate = rest[rest.index("\n  ci-ok:\n"):]
         self.assertEqual(rest.replace(gate, "").count("pull_request.base.ref"), 0)
         self.assertEqual(gate.count("ref: ${{ needs.plan.outputs.tools_sha || github.event.pull_request.base.ref"), 1)
-        self.assertEqual(rest.count("ref: ${{ needs.plan.outputs.tools_sha }}"), 8)    # select, stamp, remote, compiler, libraries, tests, both proofs
+        self.assertEqual(rest.count("ref: ${{ needs.plan.outputs.tools_sha }}"), 9)    # select, stamp, remote, compiler, libraries, tests, both proofs, stack-rattle
         self.assertEqual(rest.count("ref: ${{ needs.plan.outputs.tools_sha || github.event.pull_request.base.ref"), 1)    # ci-ok
-        self.assertEqual(self.text.count("path: trusted"), 10)
+        self.assertEqual(self.text.count("path: trusted"), 11)
 
     def test_the_select_job_hands_its_count_of_left_out_targets_to_the_gate(self):
         """Without this line the gate reads nothing and used to call it 0."""
@@ -740,30 +905,72 @@ class Rattle(unittest.TestCase):
         p = P.build(["rattle/compiler/a.rt", "x86-model/x86/a.lean"], "pull_request", GRAPH, root=ROOT, timings=TIMINGS, pinned=True, draft=True)
         self.assertFalse([j for j in p["required"] if j.startswith("rattle-") or j == "lean"])
 
-    def test_every_file_of_a_stack_workspace_that_reach_py_says_reaches_a_proof_is_named_as_left_out(self):
+    def test_every_proof_input_of_a_stack_workspace_selects_the_bazel_jobs_and_reach_py_finds_its_proofs(self):
         """A made-up tree, so that the answer does not depend on the checkout; the real one is read by reach.py the same way."""
         sys.path.insert(0, str(ROOT / "tools/proofs"))
         import reach
-        files = ["stack/crypto/MODULE.bazel", "stack/crypto/BUILD.bazel", "stack/crypto/aead/BUILD.bazel", "stack/crypto/aead/src/aead.rt",
-                 "stack/crypto/aead/proofs/Ct.antt", "stack/crypto/aead/specs/Spec.antt", "stack/crypto/src/lib.rs", "stack/crypto/README.md",
-                 "stack/http/MODULE.bazel", "stack/http/framing/BUILD.bazel", "stack/http/framing/proofs/Framing.antt",
-                 "stack/http/proofs/Lib.antt", "stack/http/BUILD.bazel", "stack/cloud/Containerfile",
-                 "stack/x509/MODULE.bazel", "stack/x509/der/BUILD.bazel", "stack/x509/der/src/der.rt",
-                 "stack/x509/der/specs/Lib.antt", "stack/x509/der/proofs/Lib.antt"]
-        builds = {f.rsplit("/", 1)[0] for f in files if f.endswith("BUILD.bazel")}
-        for path in files:
-            reached = reach.make_plan([path], files, lambda d: d in builds)
-            is_reached = bool(reached.full or any(reached.packages[w] for w in reached.workspaces if w != "rattle"))
-            self.assertEqual(path in plan([path])["bazel"]["left_out"], is_reached, path)
-        self.assertIn("stack/crypto/aead/src/aead.rt", plan(["stack/crypto/aead/src/aead.rt"])["bazel"]["left_out"])
+        inputs = ["stack/crypto/MODULE.bazel", "stack/crypto/BUILD.bazel", "stack/crypto/aead/BUILD.bazel", "stack/crypto/aead/src/aead.rt",
+                  "stack/crypto/aead/proofs/Ct.antt", "stack/crypto/aead/specs/Spec.antt", "stack/http/MODULE.bazel", "stack/http/.bazelrc",
+                  "stack/http/cost/BUILD.bazel", "stack/http/cost/src/cost.rt", "stack/http/proofs/Lib.antt", "stack/http/BUILD.bazel",
+                  "stack/x509/MODULE.bazel", "stack/x509/der/BUILD.bazel", "stack/x509/der/src/der.rt", "stack/x509/der/proofs/Lib.antt"]
+        others = ["stack/crypto/src/lib.rs", "stack/crypto/README.md", "stack/http/cost.py", "stack/x509/src/der.rs",
+                  "stack/cloud/Containerfile", "stack/log/src/lib.rs"]
+        builds = {f.rsplit("/", 1)[0] for f in inputs if f.endswith("BUILD.bazel")}
+        for path in inputs:
+            reached = reach.make_plan([path], inputs, lambda d: d in builds)
+            self.assertTrue(reached.full or any(reached.packages[w] for w in reached.workspaces), path)
+            p = plan([path], pinned=True)
+            self.assertTrue({"rattle-select", "rattle-proofs"} <= set(p["required"]), path)
+            self.assertFalse(p["bazel"]["compiler"], path)
+        for path in others:
+            self.assertFalse(plan([path], pinned=True)["bazel"]["run"], path)
 
     def test_a_change_that_reaches_every_proof_but_selects_no_job_says_so(self):
-        for path in ("antt/crates/core/src/lib.rs", "x86-model/x86/Main.lean", "stack/http/proofs/Lib.antt",
-                     "stack/crypto/aead/src/aead.rt", "stack/crypto/aead/proofs/Ct.antt", "stack/http/framing/proofs/Framing.antt",
-                     "stack/x509/der/src/der.rt"):
+        for path in ("antt/crates/core/src/lib.rs", "x86-model/x86/Main.lean"):
             self.assertTrue(any("left to the nightly run" in t for t in plan([path])["not_run"]), path)
         self.assertEqual([t for t in plan(["antt/README.md"])["not_run"] if "nightly" in t], [])
         self.assertEqual([t for t in plan(["rattle/library/core/a.rt"])["not_run"] if "nightly" in t], [])
+
+    def test_the_antt_files_of_the_windows_models_select_the_job_that_checks_them(self):
+        for f in ("win-model/win-user/antt/WinUser/Api.antt", "win-model/win-call/antt/antt-project.json"):
+            self.assertIn("antt-proofs", plan([f])["required"], f)
+        for f in ("win-model/win-user/lean/WinUser.lean", "win-model/win-user/antt/README.md"):
+            self.assertNotIn("antt-proofs", plan([f])["required"], f)
+
+    def test_a_change_to_mathlib_or_to_what_it_reads_requires_its_proofs_to_be_checked(self):
+        for path in ("antt/mathlib/coded/Choice.antt", "antt/lib/src/Nat.antt", "antt/third_party/lean4/lib/src/Nat.antt",
+                     "stack/crypto/x25519/specs/Lib.antt"):
+            self.assertIn("antt-mathlib", plan([path])["required"], path)
+            self.assertNotIn("antt-mathlib", plan([path], draft=True)["required"], path)
+        for path in ("antt/mathlib/README.md", "stack/log/src/lib.rs"):
+            self.assertNotIn("antt-mathlib", plan([path])["required"], path)
+        text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        job = re.search(r"^  antt-mathlib:\n(?:(?:    .*)?\n)+", text, re.M)[0]
+        self.assertIn('run: bash antt/mathlib/tools/run.sh library - "$RUNNER_TEMP/mathlib"\n', job)
+
+    def test_a_change_to_a_stack_crate_requires_it_to_be_built_with_rattle(self):
+        self.assertIn("stack-rattle", plan(["stack/log/src/lib.rs"], pinned=True)["required"])
+        for p in (plan(["stack/log/src/lib.rs"]), plan(["stack/log/src/lib.rs"], pinned=True, draft=True),
+                  plan(["stack/log/src/lib.rs"], event="merge_group", pinned=True), plan(["stack/cargo-rattle/tests/test_fmt.py"], pinned=True)):
+            self.assertNotIn("stack-rattle", p["required"])
+        self.assertTrue(any("with Rattle" in t for t in plan(["stack/log/src/lib.rs"])["not_run"]))
+
+    def test_a_change_to_what_stack_is_built_with_runs_every_crate_under_rattle(self):
+        for path in ("stack/cargo-rattle/cargo-rattle", "rattle/tools/format/src/lib.rt", "rattle/bootstrap/steps.sh"):
+            p = plan([path], pinned=True)
+            self.assertIn("stack-rattle", p["required"], path)
+            self.assertEqual(p["stack"]["rattle_tests"], [], path)
+            p = plan([path, "stack/log/src/lib.rs"], pinned=True)
+            self.assertEqual(p["stack"]["rattle_tests"], [], path)
+        p = plan(["stack/log/src/lib.rs"], pinned=True)
+        self.assertEqual(p["stack"]["rattle_tests"], p["stack"]["tests"])
+        self.assertNotEqual(p["stack"]["tests"], [])
+
+    def test_a_compiler_that_main_lacks_is_built_for_a_change_to_stack_alone(self):
+        text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        for job in ("rattle-stamp", "rattle-compiler"):
+            line = re.search(rf"^  {job}:\n(?:    .*\n)*?    if: (.*)$", text, re.M)[1]
+            self.assertIn("fromJSON(needs.plan.outputs.plan).stack.rattle", line, job)
 
     def test_a_model_change_requires_the_lean_job(self):
         self.assertIn("lean", plan(["ptx-model/PTXModel/Main.lean"])["required"])

@@ -2,6 +2,8 @@
 # 16 GB each): 12 jobs on Linux and 3 on Windows, each with a range of seeds that follows from the date, so that every night
 # tries programs that no night tried before. The newest published release builds them (`tools/fuzz/run.py`, one build in four
 # with -O3). Linux shards also interpret one in eight with library MIR made from the sources in that release.
+# Four more Linux shards do the same with the compiler that main built (the cache entry of this commit's trees, as compiler.yml
+# stored it), with seeds of their own: a wrong answer shows before a release holds it. Linux only: main stores no Windows compiler.
 # A difference makes the run red and the summary names its seed range; the program is not kept or shown
 # (a difference in a build with proofs may be a fault of the proof checker: docs/ci.md, SECURITY.md).
 #
@@ -182,6 +184,61 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  # The same comparison with main's compiler, packed as the published package has it: the compiler, build.sh, std/ and the
+  # library's sources for the interpreter. The compiler is the one stored for exactly the trees of this commit; without one
+  # the job is red.
+  fuzz-main:
+    name: fuzz, main's compiler, shard ${{ matrix.index }}
+    needs: gate
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.gate.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        index: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: compiler
+        shell: bash
+        run: echo "key=$(python3 -B tools/ci/compiler.py key --rev HEAD --root .)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/bazel
+        with:
+          compiler: cache
+          compiler-key: ${{ steps.compiler.outputs.key }}
+          tools: .
+          root: .
+      - name: Pack it with its library, as a package has them
+        shell: bash
+        run: |
+          package="$RUNNER_TEMP/package"
+          mkdir -p "$package/prove"
+          cp rattle/build/rattle rattle/bootstrap/release/build.sh "$package/"
+          RATTLE="$package/rattle" bash rattle/bootstrap/release/make-std.sh rattle "$package/std"
+          ln -s "$PWD/rattle" "$package/prove/source"
+      - name: Compare main's builds and interpreter with rustc
+        env:
+          INDEX: ${{ matrix.index }}
+          DATE: ${{ needs.gate.outputs.date }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          rustc --version
+          python3 -B tools/ci/free_night.py fuzz-shard --main --rattle "$RUNNER_TEMP/package/build.sh" --index "$INDEX" --date "$DATE" --minutes 50 \
+            --out "$RUNNER_TEMP/out" --repo "$REPO" --own nightly-fuzz.yml nightly-packages.yml --limit 4
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-main-result-${{ matrix.index }}
+          path: ${{ runner.temp }}/out/result.json
+          retention-days: 14
+          if-no-files-found: ignore
+
   # The summary of the night, and the colour: red if a shard failed or any program differed.
   summary:
     name: the night in numbers
@@ -209,3 +266,63 @@ jobs:
           mkdir -p "$RUNNER_TEMP/results"
           [ -n "$SAID" ] && echo "$SAID" >> "$GITHUB_STEP_SUMMARY"
           python3 -B tools/ci/free_night.py fuzz-sum "$RUNNER_TEMP/results" --release "$TAG" --results "$RESULTS" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The same for the shards with main's compiler.
+  summary-main:
+    name: main's compiler in numbers
+    needs: [gate, fuzz-main]
+    if: ${{ always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: tools/ci
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: fuzz-main-result-*
+          path: ${{ runner.temp }}/results
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          SHA: ${{ github.sha }}
+        # with pipefail: what fuzz-sum answers is not hidden by tee
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/results"
+          python3 -B tools/ci/free_night.py fuzz-sum "$RUNNER_TEMP/results" --main --release "$SHA" --results "$RESULTS" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # A red night must be seen. The issue names the run and the failed jobs, never a finding (tools/ci/lanes.py).
+  alert:
+    name: tell people when the night is red
+    needs: [gate, fuzz-linux, fuzz-windows, fuzz-main, summary, summary-main]
+    if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: tools/ci
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          EVENT: ${{ github.event_name }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # a job that the clock stopped counts as red at night; a person who cancels a run by hand has found nothing
+          case " $RESULTS " in
+            *" failure "*) ;;
+            *" cancelled "*) if [ "$EVENT" != schedule ]; then echo "cancelled by hand: nothing to report"; exit 0; fi;;
+            *) echo "not red: nothing to report"; exit 0;;
+          esac
+          python3 -B tools/ci/lanes.py report-private --repo "$REPO" --title "CI lane red: nightly-fuzz" --url "$URL" --sha "$SHA" --run-id "$RUN_ID"

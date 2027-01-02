@@ -109,7 +109,7 @@ runs:
       with:
         name: ${{ inputs.artifact }}
         path: ${{ runner.temp }}/compiler/rattle
-        retention-days: 1
+        retention-days: 3
         if-no-files-found: error
     - name: The key of this compiler, made of the trees it was built from (the one a pull request asks for)
       id: key
