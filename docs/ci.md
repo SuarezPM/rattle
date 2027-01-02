@@ -51,6 +51,10 @@ Stage 1 answers in about 9 minutes with a cold cache (a warm one is not measured
 
 Only a run on `main` can save a cache that other runs read, so `.github/workflows/cache.yml` builds AnTT on every push to `main` (and weekly, because GitHub drops a cache that nothing has read for 7 days) and saves it under the keys that `ci.yml` restores: `antt-release`, `antt-test` and `antt-check`. A push to `main` is never cancelled by a later one; the later run waits, and of several waiting runs only the newest starts. `ci.yml` only restores: its `save-if` is true on `main` only, and it does not run there, so a pull request, a fork's too, writes no cache that `main` or another pull request could read. Until the first run of `cache.yml` has finished on `main`, every run builds AnTT from nothing (about 16 minutes for the release build alone). The caches of the three keys share the 10 GB of the repository with the caches of other workflows; GitHub removes the least recently used first, and `Swatinem/rust-cache` keeps only what it can reuse (no sources of the workspace itself). The scans of CodeQL store nothing there: the databases that a scan of `main` used to save for pull requests were 9.3 of 10.7 GB on 2 January 2027 (81 entries), so a pull request now scans its Python in full, some two minutes longer. The compiler of `main` was 1.2 GB (26 entries), the caches of the Rust builds 0.2 GB.
 
+A test program that hangs is stopped and named: 300 s for a crate of `stack/` (`stack/test.sh`), 720 s in the quick AnTT job, 1800 s in AnTT's gate (`par_tests.py`; the unit tests of `antt-elab` have 5100 s).
+
+The night's benchmarks also count the instructions of the benchmark programs with valgrind, which needs no hardware counter, and name a jump above 2% (`tools/bench/instructions.py`).
+
 ## The merge queue
 
 **Not switched on yet.** GitHub has no merge queue for `main` today, so what this page says the queue runs, the

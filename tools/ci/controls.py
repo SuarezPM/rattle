@@ -3133,6 +3133,30 @@ for rel, old, new, test in (
           "test_a_name_in_a_string_counts_beside_the_source_and_with_its_folder",
           "test_a_planted_bug_in_a_markdown_file_selects_the_crate_of_its_row"))):
     CONTROLS.append((rel, old, new, "test_plan.Prose", test))
+# --- a test program that hangs is named long before its job's limit
+for rel, old, new, module, test in (
+        ("antt/tools/par-tests/par_tests.py", "status = 124\n", "status = None\n",
+         "test_time_limits", "test_a_test_program_of_antt_that_hangs_is_stopped_and_named"),
+        ("antt/tools/par-tests/par_tests.py", 'p["name"].replace(" --ignored", "")', 'p["name"]',
+         "test_time_limits", "test_the_long_unit_tests_have_their_own_limit_also_for_the_ignored_ones"),
+        ("stack/test.sh", 'limit=(timeout --foreground -k 5 "$program_limit")', "limit=()",
+         "test_time_limits", "test_a_test_program_of_stack_that_hangs_is_stopped_and_named"),
+        (".github/workflows/ci.yml", "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: timeout --foreground 720",
+         'CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: ""',
+         "test_time_limits", "test_the_quick_antt_tests_run_under_a_limit")):
+    CONTROLS.append((rel, old, new, module, test))
+# --- instruction counts beside the nightly benchmark's times
+for rel, old, new, module, test in (
+        ("tools/bench/instructions.py", "> limit:", "> limit * 4:",
+         "test_instruction_counts", "test_a_jump_above_two_percent_is_named_and_a_smaller_one_is_not"),
+        ("tools/bench/instructions.py", '"--cache-sim=no", ', "",
+         "test_instruction_counts", "test_each_program_runs_under_cachegrind_in_its_folder"),
+        ("tools/bench/nightly.py", '.get("valgrind", {}) if baseline.exists() else {}', '.get("counted", {}) if baseline.exists() else {}',
+         "test_instruction_counts", "test_a_night_keeps_the_counts_for_the_next_one"),
+        (".github/workflows/nightly-bench.yml", "            --instructions \\\n", "",
+         "test_instruction_counts", "test_the_workflow_asks_for_them")):
+    CONTROLS.append((rel, old, new, module, test))
+COPY.append("tools/bench")
 COPY += ["rattle/bootstrap/notices.sh", "rattle/bootstrap/windows.sh", "rattle/bootstrap/release"]
 # What test_prove.py of cargo-rattle compares its own numbers with.
 COPY += ["rattle/compiler/backend/codegen/optimizing/worker/src/zeroed.windows.rt", "rattle/compiler/limits/src/lib.rt"]

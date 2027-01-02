@@ -274,3 +274,6 @@ matched against stdout and stderr).
   (with `--regressions-only`, only regressions and failures exit `1`), `2` unreadable input or mismatched `event` counters.
 
 `compare.py` also exits 1 for a benchmark that is in the base file only; `--allow-removed` says that it is meant.
+
+`nightly.py --instructions` counts the instructions of the programs with valgrind (`instructions.py`): it needs no hardware counter, and
+a jump above 2% is named.

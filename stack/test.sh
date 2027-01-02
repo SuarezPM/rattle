@@ -119,6 +119,25 @@ CRATES=(
   "metal:metal:"
   "stablehlo:stablehlo:"
 )
+# Seconds the test program of one crate may run: one that hangs is then stopped and named long before the limit of its job. (The
+# step that runs the affected crates took 160 s at most in 13 green runs.) Needs GNU `timeout`; a machine without it, as macOS, has no limit.
+program_limit=${STACK_PROGRAM_TIMEOUT:-300}
+limit=()
+if timeout --foreground 1 true 2> /dev/null; then
+  limit=(timeout --foreground -k 5 "$program_limit")
+fi
+
+# run_limited FOLDER PROGRAM ARGS...: the program, under the limit
+run_limited() {
+  local folder=$1 status=0
+  shift
+  ${limit[@]+"${limit[@]}"} "$@" || status=$?
+  if [ "$status" = 124 ] && [ ${#limit[@]} -gt 0 ]; then
+    echo "test.sh: the tests of $folder ran longer than $program_limit s and were stopped (STACK_PROGRAM_TIMEOUT)" >&2
+  fi
+  return "$status"
+}
+
 # The crates with a test that works against a clock and needs a good part of its limit on an idle machine. Nothing else
 # runs beside the tests of these: they start when all other steps have ended.
 ALONE=" json bindgen "
@@ -278,7 +297,7 @@ do_step() {
         # Only the long form names the ignored tests and gives each one's reason.
         test_args=(--format pretty)
       fi
-      "$out/$name-tests" "${test_args[@]}"
+      run_limited "$folder" "$out/$name-tests" "${test_args[@]}"
       ;;
     heads) python3 -B http/heads.py ;;
     bin)

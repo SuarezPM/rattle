@@ -206,11 +206,18 @@ def second_run(p, status, said):
     return dict(p, arguments=arguments, shown=p["shown"] + ", again", again=list(told))
 
 
+# Seconds one test program may run: one that hangs is then stopped and named, with what it wrote, long before the limit of the job
+# around it. Three times the longest measured (tools/ci/timings.json): 514 s, and 1674 s for the unit tests of antt-elab.
+TIME_LIMIT = 1800
+TIME_LIMITS = {"antt-elab:antt_elab (unit tests)": 5100}
+
+
 def run_one(p):
     env = dict(os.environ, CARGO_MANIFEST_DIR=p["folder"], **p.get("variables", {}))
     start = time.monotonic()
+    limit = TIME_LIMITS.get(p["name"].replace(" --ignored", ""), TIME_LIMIT)
     try:
-        done = subprocess.run(
+        done = subprocess.Popen(
             [p["program"], *p.get("arguments", [])],
             cwd=p["folder"],
             env=env,
@@ -220,12 +227,23 @@ def run_one(p):
         )
     except OSError as e:
         return p, 127, "it could not be started: %s\n" % e, 0.0
-    return (
-        p,
-        done.returncode,
-        done.stdout.decode("utf8", "replace"),
-        time.monotonic() - start,
-    )
+    status = None
+    try:
+        out = done.communicate(timeout=limit)[0]
+    except subprocess.TimeoutExpired:
+        status = 124
+        done.kill()
+        try:
+            out = done.communicate(timeout=10)[0]
+        except subprocess.TimeoutExpired as e:  # something that it started still holds its output
+            out = e.output or b""
+    said = out.decode("utf8", "replace")
+    if status:
+        said += (
+            "\nit ran longer than %d s and was stopped: a test of it hangs, or it has become far slower\n"
+            % limit
+        )
+    return p, status or done.returncode, said, time.monotonic() - start
 
 
 def sections(path):

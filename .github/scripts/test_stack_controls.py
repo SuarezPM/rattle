@@ -404,7 +404,7 @@ class WhatTestShBuilds(unittest.TestCase):
         self.left_out("csv has 2 tests, and its run ended with no result", "csv", LEFT_OUT="the result csv")
 
     def test_a_test_program_that_never_starts_is_an_error(self):
-        run = '      "$out/$name-tests" "${test_args[@]}"\n'
+        run = '      run_limited "$folder" "$out/$name-tests" "${test_args[@]}"\n'
         self.plant(run, '      [ "$name" = csv ] || ' + run.lstrip())
         self.left_out("csv has 2 tests, and its run ended with no result")
 

@@ -6,6 +6,8 @@
 # all six -O3 builds and on the proved O3 target matmul; the five first_programs proof targets
 # compile in dev mode with --no-fallback). Under wall-clock mode, only a failed entry, a missing
 # entry, or a new fallback turns the night red.
+# The instructions that the programs run are counted with valgrind beside that (tools/bench/instructions.py): a jump above 2% is
+# named in the summary and does not turn the night red.
 #
 # Runs once a night only when main changed since the last green run (or by hand). The passing run on main
 # uploads bench-baseline (baseline.json) for 90 days; the next run restores it from paginated main
@@ -197,6 +199,11 @@ jobs:
           if [ -z "$found" ]; then
             echo "No previous bench-baseline artifact found on main." >> "$GITHUB_STEP_SUMMARY"
           fi
+      # Counts instructions without the hardware counter that hosted runners lack. A night without it is not red.
+      - name: Install valgrind
+        run: |
+          sudo apt-get update -q && sudo apt-get install -q -y --no-install-recommends valgrind \
+            || echo "::warning::valgrind could not be installed: no instruction counts tonight"
       - id: run
         name: Measure and compare benchmarks
         env:
@@ -220,6 +227,7 @@ jobs:
             --counter "$COUNTER" \
             --limit "$LIMIT" \
             --proof-limit none \
+            --instructions \
             --report "$RUNNER_TEMP/results/report.md" || status=$?
           if [ -f "$RUNNER_TEMP/results/report.md" ]; then
             cat "$RUNNER_TEMP/results/report.md" >> "$GITHUB_STEP_SUMMARY"
