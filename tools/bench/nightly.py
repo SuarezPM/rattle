@@ -9,6 +9,9 @@ DIR keeps one file per commit and `baseline.json`, the last night that passed. A
 the baseline as it is, so the next one fails too until the cause is gone. To accept the new numbers,
 delete `baseline.json`.
 
+With --instructions, and where valgrind is installed, the instructions of the programs are counted beside the measurements
+(instructions.py) and a jump above 2% is named.
+
 Exit status: 0 on PASS, 1 on FAIL (something got slower, failed or is gone), 2 when there is no verdict.
 
 Standard library only; Python 3.9 or newer.
@@ -21,6 +24,7 @@ import sys
 from pathlib import Path
 
 import compare as C
+import instructions as I
 import measure as M
 
 SUITE = Path(__file__).resolve().parent / "suite.json"
@@ -67,6 +71,20 @@ def write_report(path, text):
     dest.write_text(text, encoding="utf-8", newline="\n")
 
 
+def count_instructions(args, night, baseline, out, which):
+    """Adds the counts to the night's file, which becomes the baseline of the next one, and gives the part for the report."""
+    if not which("valgrind"):
+        out.write("::warning::valgrind is not installed: no instruction counts tonight\n")
+        return "\n**Instructions not counted:** valgrind is not installed.\n"
+    result = json.loads(night.read_text(encoding="utf-8"))
+    before = json.loads(baseline.read_text(encoding="utf-8")).get("valgrind", {}) if baseline.exists() else {}
+    result["valgrind"] = I.count(M.load_suite(args.suite), args.root)
+    night.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8", newline="\n")
+    for name, percent in I.jumps(before, result["valgrind"]):
+        out.write(f"::warning::{name} runs {percent:.1f}% more instructions than on the night before\n")
+    return I.render(before, result["valgrind"])
+
+
 def main(argv=None, out=None, runner=M.run_process, which=shutil.which):
     out = out or sys.stdout
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -83,6 +101,7 @@ def main(argv=None, out=None, runner=M.run_process, which=shutil.which):
     ap.add_argument("--fallbacks-limit", type=int, default=C.DEFAULT_FALLBACK_LIMIT,
                     help=f"build and proof fallback count threshold (default: {C.DEFAULT_FALLBACK_LIMIT})")
     ap.add_argument("--report", help="write a Markdown comparison report to this file")
+    ap.add_argument("--instructions", action="store_true", help="count the programs' instructions with valgrind too")
     args = ap.parse_args(argv)
     commit = args.commit or M.resolve_commit(Path(args.root), runner=runner)
     night = M.output_path_for(commit, out_dir=args.results)
@@ -120,6 +139,8 @@ def main(argv=None, out=None, runner=M.run_process, which=shutil.which):
         if args.report:
             result = json.loads(night.read_text(encoding="utf-8"))
             report_md = render_initial_markdown(result, passed)
+    if args.instructions:
+        report_md = (report_md or "") + count_instructions(args, night, baseline, out, which)
     if args.report and report_md is not None:
         write_report(args.report, report_md)
     if passed:

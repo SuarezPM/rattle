@@ -53,6 +53,8 @@ Only a run on `main` can save a cache that other runs read, so `.github/workflow
 
 A test program that hangs is stopped and named: 300 s for a crate of `stack/` (`stack/test.sh`), 720 s in the quick AnTT job, 1800 s in AnTT's gate (`par_tests.py`; the unit tests of `antt-elab` have 5100 s).
 
+The night's benchmarks also count the instructions of the benchmark programs with valgrind, which needs no hardware counter, and name a jump above 2% (`tools/bench/instructions.py`).
+
 ## The merge queue
 
 **Not switched on yet.** GitHub has no merge queue for `main` today, so what this page says the queue runs, the

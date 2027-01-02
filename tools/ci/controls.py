@@ -3145,6 +3145,18 @@ for rel, old, new, module, test in (
          'CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: ""',
          "test_time_limits", "test_the_quick_antt_tests_run_under_a_limit")):
     CONTROLS.append((rel, old, new, module, test))
+# --- instruction counts beside the nightly benchmark's times
+for rel, old, new, module, test in (
+        ("tools/bench/instructions.py", "> limit:", "> limit * 4:",
+         "test_instruction_counts", "test_a_jump_above_two_percent_is_named_and_a_smaller_one_is_not"),
+        ("tools/bench/instructions.py", '"--cache-sim=no", ', "",
+         "test_instruction_counts", "test_each_program_runs_under_cachegrind_in_its_folder"),
+        ("tools/bench/nightly.py", '.get("valgrind", {}) if baseline.exists() else {}', '.get("counted", {}) if baseline.exists() else {}',
+         "test_instruction_counts", "test_a_night_keeps_the_counts_for_the_next_one"),
+        (".github/workflows/nightly-bench.yml", "            --instructions \\\n", "",
+         "test_instruction_counts", "test_the_workflow_asks_for_them")):
+    CONTROLS.append((rel, old, new, module, test))
+COPY.append("tools/bench")
 COPY += ["rattle/bootstrap/notices.sh", "rattle/bootstrap/windows.sh", "rattle/bootstrap/release"]
 # What test_prove.py of cargo-rattle compares its own numbers with.
 COPY += ["rattle/compiler/backend/codegen/optimizing/worker/src/zeroed.windows.rt", "rattle/compiler/limits/src/lib.rt"]
