@@ -1,0 +1,87 @@
+-- expect: accept
+-- Copyright 2026 Rattle Foundation contributors
+-- SPDX-License-Identifier: Apache-2.0
+-- The twin of `TheThirtyFifthSymbolIsNotTheThird`: `υ34` entails `υ0`, so `c0` is `a` under it.
+
+axiom A : Type 0
+
+axiom a : A
+
+axiom P : A → Type 0
+
+symbol υ0
+
+symbol υ1
+
+symbol υ2
+
+symbol υ3
+
+symbol υ4
+
+symbol υ5
+
+symbol υ6
+
+symbol υ7
+
+symbol υ8
+
+symbol υ9
+
+symbol υ10
+
+symbol υ11
+
+symbol υ12
+
+symbol υ13
+
+symbol υ14
+
+symbol υ15
+
+symbol υ16
+
+symbol υ17
+
+symbol υ18
+
+symbol υ19
+
+symbol υ20
+
+symbol υ21
+
+symbol υ22
+
+symbol υ23
+
+symbol υ24
+
+symbol υ25
+
+symbol υ26
+
+symbol υ27
+
+symbol υ28
+
+symbol υ29
+
+symbol υ30
+
+symbol υ31
+
+symbol υ32
+
+symbol υ33
+
+symbol υ34 ≤ Υ υ0
+
+sealed c0 : Sub A [Υ υ0 ↦ a]
+
+sealed c2 : Sub A [Υ υ2 ↦ a]
+
+t : [Υ υ34] → P c0 → P a
+t = λ [Υ υ34]. λ x. x
