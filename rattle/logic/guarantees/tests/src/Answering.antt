@@ -1,0 +1,401 @@
+-- Copyright 2026 Anthropic PBC
+-- Copyright 2026 Rattle Foundation contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- A server that never ends still answers each request, and the claims that there are can say so. Two facts about it are
+-- enough: it never waits for input while a request is open, and it ends if the input does.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌≤◌
+from Prim.Native.String use String
+from RattleDenotation.Operations use
+    AtomicOp, Invocation, Request, RequestAnswer, atomic, await_reply, find_thread_local, on_world,
+    plain, remap_pages, wait
+from RattleDenotation.Platform use
+    Buffer, Event, Exchange, OpenCall, SystemCall, map_refused, replied, requested, spawn_refused
+from RattleDenotation.Program use Program
+from RattleGuarantees.Calls use calls_of, count
+from RattleGuarantees.Guarantee use Assumptions, Claim, IsCorrect, calls_at, main_call, may_block
+from RattleGuarantees.Proofs.Termination use on_fair_runs
+from RattleLanguage.Bytes use overwrite, range, read_number
+from RattleLanguage.MemoryOp use MemoryAnswer, MemoryOp, load, map_pages, store, unmap_pages
+from RattleLanguage.Options use is_some
+from RattleLanguage.Syntax use FunctionId, acquire_release, seq_cst
+from RattleLanguage.Target use Target, signed_word
+from RattleLanguage.Value use Pointer, Value, fits, uninit
+from RattleMachine.Fairness use IsFair, MayHang, NeverHalts, Run, in_calls, is_runnable
+from RattleMachine.History use
+    History, Message, insert_message, join, learn, message_at_age, messages_at, record_access
+from RattleMachine.Machine use
+    Starts, State, Step, calls_platform, halted, has_ended, is_asleep, is_blocked, performs,
+    running, schedules, spawn_fails, stopped, trace_of
+from RattleMachine.Thread use Caller, Computation, Thread, at_node
+from RattleMachine.World use
+    RequestChoice, World, access_at, before_seq_cst, fill_buffers, may_write, needs_a_number,
+    perform, perform_atomic, perform_plain, plain_access, reads, refusals, send_buffers,
+    skips_nothing_fenced, start_call, written
+from RattleMemory.Memory use MemoryChoice, load_bytes, perform_memory, store_bytes
+from RattleMemory.Result use
+    Result, assume, assumed, done, impossible, require, required, undefined, ◌>>=◌
+from RattleMemory.ThreadLocals use own_copy
+from RattleTrees.Node use op
+from native.Bool use eqb
+from native.List use get_elem?, length, set
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- A step keeps the count of the calls that pass a test, unless it is the reply to one. This goes through the
+-- machine's requests as `RattleSep.Proofs.Requests` does.
+
+abbrev IfDone : {A : Type 0} → Result A → (A → Type 0) → Type 0
+IfDone (done a) Q = Q a
+IfDone _ _ = Unit {0}
+
+past : {A B : Type 0} (result : Result A) (next : A → Result B) (Q : B → Type 0)
+    → ((a : A) → IfDone (next a) Q)
+    → IfDone (result >>= next) Q
+past (done a) _ _ rest = rest a
+past _ _ _ _ = tt
+
+beyond : {A B : Type 0} (result : Result A) (next : A → Result B) (P : A → Type 0) (Q : B → Type 0)
+    → IfDone result P
+    → ((a : A) → P a → IfDone (next a) Q)
+    → IfDone (result >>= next) Q
+beyond (done a) _ _ _ holds rest = rest a holds
+beyond _ _ _ _ _ _ = tt
+
+mod _ (test : Exchange → Bool) (n : ℕ) where
+  abbrev Holds : List Event → Type 0
+  Holds trace = count test (calls_of trace) ≡ n
+
+  abbrev May : Event → Type 0
+  May (replied _ it) = test it ≡ false
+  May _ = Unit {0}
+
+  one_more : (trace : List Event) (last : Event)
+      → May last
+      → count test (calls_of (trace ++ [ last ])) ≡ count test (calls_of trace)
+  one_more [] (replied _ it) may = rw may refl
+  one_more [] (requested _ _) _ = refl
+  one_more [] _ _ = refl
+  one_more (replied _ it ∷ rest) last may =
+      ap (λ k. cond (test it) 1 0 + k) (one_more rest last may)
+  one_more (_ ∷ rest) last may = one_more rest last may
+
+  add : (trace : List Event) (last : Event) → May last → Holds trace → Holds (trace ++ [ last ])
+  add trace last may old = one_more trace last may ∙ old
+
+  abbrev StillHolds : {A : Type 0} → A × World → Type 0
+  StillHolds it = Holds it.1.trace
+
+  mod _ (target : Target) (me : ℕ) where
+    after_atomic : (o : AtomicOp) (p : Pointer) (size age : ℕ) (w : World)
+        → Holds w.trace
+        → IfDone (perform_atomic target me o p size age w) StillHolds
+    after_atomic o p size age w old = past (load_bytes w.memory p size size) _ StillHolds λ current.
+        past (required (access_at p size false true)) _ StillHolds λ as_read.
+          let messages = messages_at as_read.location current w.history in
+          past (message_at_age (w.history.views me) age messages) _ StillHolds λ found.
+            let acquired = cond (reads o) (learn me found.view w.history) w.history in
+            let number = read_number target.endianness size found.bytes in
+            past (require (not (needs_a_number o) || is_some number)) _ StillHolds λ _.
+              past (cond (may_write o) (store_bytes w.memory p size size current) (done w.memory)) _
+                StillHolds
+                λ _.
+                  by_option (written target.endianness o size found.bytes)
+                    (λ only_reads.
+                      rw only_reads
+                        (past (record_access me as_read acquired) _ StillHolds λ _. old))
+                    λ bytes writes. rw writes (
+                      past (insert_message found age messages) _ StillHolds λ _.
+                        past (record_access me (record as_read { writes = true }) acquired) _
+                          StillHolds
+                          λ history.
+                            let new : Message = record {
+                              access = length w.history.accesses;
+                              bytes = overwrite (range 0 size) bytes λ _. uninit;
+                              view = history.views me;
+                              is_update = reads o;
+                            } in
+                            past (insert_message new age messages) _ StillHolds λ _.
+                              past
+                                (store_bytes w.memory p size size (cond (eqb age 0) bytes current))
+                                _ StillHolds λ _. old)
+      where
+        by_option :
+            {A G : Type 0} (it : Option A) → (it ≡ none → G) → ((a : A) → it ≡ some a → G) → G
+        by_option none missing _ = missing refl
+        by_option (some a) _ found = found a refl
+
+    mod _ (w : World) (old : Holds w.trace) where
+      refusing : (o : MemoryOp) (answer : MemoryAnswer o) → Holds (refusals o answer w.trace)
+      refusing (map_pages size) none = add w.trace (map_refused size) tt old
+      refusing (map_pages _) (some _) = old
+      refusing _ _ = old
+
+      after_plain : (o : MemoryOp) (choice : MemoryChoice o)
+          → IfDone (perform_plain target me o choice w) StillHolds
+      after_plain o choice = past (perform_memory target o choice w.memory) _ StillHolds λ result.
+          past
+            (elim (plain_access o result.0) as (λ _. Result History) [
+              | some new ↦ record_access me new w.history
+              | none ↦ done w.history
+            ])
+            _ StillHolds λ _. refusing o result.0
+
+      beyond_plain :
+          {A : Type 0} (o : MemoryOp) (choice : MemoryChoice o)
+          (next : MemoryAnswer o × World → Result (A × World))
+          → ((it : MemoryAnswer o × World) → StillHolds it → IfDone (next it) StillHolds)
+          → IfDone (perform_plain target me o choice w >>= next) StillHolds
+      beyond_plain o choice next =
+          beyond (perform_plain target me o choice w) next StillHolds StillHolds
+            (after_plain o choice)
+
+    mod _ (w : World) (old : Holds w.trace) where
+      after_request : (request : Request) (choice : RequestChoice request)
+          → ((call : OpenCall)
+              → request ≡ await_reply call
+              → (it : Exchange) → it.request ≡ call.request
+              → May (replied me it))
+          → IfDone (perform target me request choice w) StillHolds
+      after_request (plain o) choice _ = after_plain w old o choice
+      after_request (remap_pages _ _ _) none _ = old
+      after_request (remap_pages p size new_size) (some address) _ =
+          beyond_plain w old (load p size 1) tt _ λ loaded once.
+            beyond_plain loaded.1 once (unmap_pages p size) tt _ λ freed twice.
+              beyond_plain freed.1 twice (map_pages new_size) (some address) _ λ mapped thrice.
+                past (assumed mapped.0) _ StillHolds λ moved.
+                  beyond_plain mapped.1 thrice (store moved new_size 1 loaded.0) tt _
+                    λ _ still. still
+      after_request (atomic acquire_release o p size) age _ =
+          beyond (perform_atomic target me o p size age w) _ StillHolds StillHolds
+            (after_atomic o p size age w old) λ _ still. still
+      after_request (atomic seq_cst o p size) age _ =
+          let fenced = before_seq_cst target me o w in
+          past (assume (skips_nothing_fenced w p size age)) _ StillHolds λ _.
+            beyond (perform_atomic target me o p size age fenced) _ StillHolds StillHolds
+              (after_atomic o p size age fenced old) λ _ still. still
+      after_request (find_thread_local id size align) address _ =
+          past (own_copy target me id size align address w.memory) _ StillHolds λ _. old
+      after_request (wait p _ _) age _ =
+          past (assume (skips_nothing_fenced w p 4 age)) _ StillHolds λ _.
+            past (load_bytes w.memory p 4 4) _ StillHolds λ current.
+              past (required (access_at p 4 false true)) _ StillHolds λ new.
+                past
+                  (message_at_age (join (w.history.views me) (w.history.woken p.address)) age
+                    (messages_at new.location current w.history))
+                  _ StillHolds
+                  λ found.
+                    past (required (read_number target.endianness 4 found.bytes)) _ StillHolds
+                      λ _. past (record_access me new w.history) _ StillHolds λ _. old
+      after_request (await_reply call) (received, result) may =
+          let it : Exchange = record {
+            request = call.request;
+            received = received;
+            result = result;
+          } in
+          past (fill_buffers target me call.filled received w) _ StillHolds λ _.
+            past (assume (fits (signed_word target) result && call.row.allows w.trace it)) _
+              StillHolds λ _. add w.trace (replied me it) (may call refl it refl) old
+      after_request _ _ _ = old
+
+      after_call : (row : Option SystemCall) (name : String) (operands : List Value) (junk : ℕ → ℕ)
+          → IfDone (start_call target me row name operands junk w) StillHolds
+      after_call row name operands junk = past (required row) _ StillHolds λ row.
+          let loading = λ (it : Buffer). perform_plain target me (load it.start it.size 1) tt in
+          past (loading (row.header operands) w) _ StillHolds λ header.
+            past (loading (row.list header.0 operands) header.1) _ StillHolds λ loaded.
+              past (required (row.footprint header.0 loaded.0 operands)) _ StillHolds λ footprint.
+                past (send_buffers target me junk footprint.sent loaded.1) _ StillHolds λ sent.
+                  past (require (row.accepts sent.0)) _ StillHolds λ _.
+                    add w.trace
+                      (requested me
+                        (record { name = name; arguments = footprint.arguments; sent = sent.0 }))
+                      tt old
+
+-- The calls that may wait forever, for a client that says nothing more. Every other call returns.
+mod _ (is_input : (name : String) (arguments : List ℕ) → Bool)
+    (brings_request : Exchange → Bool) where
+  -- All that is assumed of the client and the system: only a call for input may block.
+  abbrev pub while_clients_wait : MayHang
+  while_clients_wait = in_calls is_input
+
+  -- What a claim of termination assumes: each call returns, and only finitely many bring a request.
+  abbrev pub if_input_ends : Assumptions
+  if_input_ends = record { returns = λ _ _. true; finitely_many = brings_request }
+
+  -- Some thread has asked for input and has no reply yet.
+  abbrev pub AwaitsInput : State → Type 0
+  AwaitsInput (running threads _) =
+      (id : ℕ) × (thread : Thread) × (get_elem? threads id ≡ some thread)
+      × (while_clients_wait thread ≡ true)
+  AwaitsInput (halted _ _) = ⊥
+
+  -- No input comes to a program of which no thread awaits any.
+  mod _
+      (only_input_brings : (it : Exchange)
+        → brings_request it ≡ true
+        → is_input it.request.name it.request.arguments ≡ true)
+      {program : Program} where
+    abbrev pub requests_of : State → ℕ
+    requests_of state = count brings_request (calls_of (trace_of state))
+
+    waits_as :
+        (request : Request) (next : RequestAnswer request → Computation) (callers : List Caller)
+        (call : OpenCall)
+        → request ≡ await_reply call
+        → while_clients_wait (at_node (op (inl (on_world request)) next) callers)
+          ≡ is_input call.request.name call.request.arguments
+    waits_as request next callers call e = same request next ∙ ap asks e
+      where
+        asks : Request → Bool
+        asks (await_reply it) = is_input it.request.name it.request.arguments
+        asks _ = false
+
+        same : (request : Request) (next : RequestAnswer request → Computation)
+            → while_clients_wait (at_node (op (inl (on_world request)) next) callers) ≡ asks request
+        same (await_reply _) _ = refl
+        same _ _ = refl
+
+    no_request : (threads : List Thread) (w : World) (me : ℕ) (thread : Thread)
+        → get_elem? threads me ≡ some thread
+        → ¬ (AwaitsInput (running threads w))
+        → (call : OpenCall)
+        → (while_clients_wait thread ≡ is_input call.request.name call.request.arguments)
+        → (it : Exchange) → it.request ≡ call.request
+        → brings_request it ≡ false
+    no_request threads w me thread found never call waits it same = by_test (brings_request it) refl
+      where
+        by_test : (b : Bool) → brings_request it ≡ b → brings_request it ≡ false
+        by_test false e = e
+        by_test true e = absurd (
+            never (me, thread, found,
+              waits ∙ ap (λ r. is_input r.name r.arguments) (sym same) ∙ only_input_brings it e))
+
+    pub no_input_comes : {before after : State}
+        → Step program before after
+        → ¬ (AwaitsInput before)
+        → requests_of after ≡ requests_of before
+    no_input_comes (schedules threads w me _ found _ (performs request next callers choice _ _ e))
+          never =
+        let n = count brings_request (calls_of w.trace) in
+        subst (λ r. IfDone r λ it. count brings_request (calls_of it.1.trace) ≡ n) e
+          (after_request brings_request n program.declarations.target me w refl request choice
+            λ call is_it.
+              no_request threads w me _ found never call (waits_as request next callers call is_it))
+    no_input_comes
+          (schedules threads w me _ _ _
+            (calls_platform name operands next callers junk call later e))
+          _ =
+        let n = count brings_request (calls_of w.trace) in
+        let new =
+          subst
+            (λ (r : Result (OpenCall × World)).
+              IfDone r λ it. count brings_request (calls_of it.1.trace) ≡ n)
+            e
+            (after_call brings_request n program.declarations.target me w refl
+              (program.system_calls name) name operands junk) in
+        elim call.row.exits
+          as (λ b.
+            requests_of (
+              cond b (halted stopped later.trace) (
+                running
+                  (set threads me (at_node (op (inl (on_world (await_reply call))) next) callers))
+                  later))
+            ≡ n) [ true ↦ new | false ↦ new ]
+    no_input_comes (schedules _ w _ _ _ _ (spawn_fails {stack_size} _ _ _)) _ =
+        one_more brings_request 0 w.trace (spawn_refused stack_size) tt
+    no_input_comes _ _ = refl
+
+  mod _ {program : Program} (run : Run program) (since : ℕ)
+      (never_waits : (time : ℕ) → since ≤ time → ¬ (AwaitsInput (run.state time))) where
+    -- Nobody waits for input, so the run that may is fair in the stronger sense too.
+    still_runnable : (state : State) (id : ℕ)
+        → ¬ (AwaitsInput state)
+        → is_runnable (may_block if_input_ends) state id ≡ true
+        → is_runnable while_clients_wait state id ≡ true
+    still_runnable (halted _ _) _ _ runs = runs
+    still_runnable (running threads w) id never runs = by_thread (get_elem? threads id) refl runs
+      where
+        can_run : MayHang → Option Thread → Bool
+        can_run test none = false
+        can_run test (some thread) =
+            not (cond (is_asleep w id) (is_blocked w id) (test thread || has_ended id thread))
+
+        by_thread : (found : Option Thread)
+            → get_elem? threads id ≡ found
+            → can_run (may_block if_input_ends) found ≡ true
+            → can_run while_clients_wait found ≡ true
+        by_thread none _ runs = runs
+        by_thread (some thread) is_it runs = by_test (while_clients_wait thread) refl
+          where
+            by_test : (waits : Bool)
+                → while_clients_wait thread ≡ waits
+                → not (
+                    cond
+                      (is_asleep w id)
+                      (is_blocked w id)
+                      (while_clients_wait thread || has_ended id thread))
+                  ≡ true
+            by_test true e = absurd (never (id, thread, is_it, e))
+            by_test false e = grind_qf only (e, runs)
+
+    fair_to_all : IsFair while_clients_wait run → IsFair (may_block if_input_ends) run
+    fair_to_all fair = record {
+      to_threads = λ id now.
+          let (later, late, turn) = fair.to_threads id (now + since) in
+          (later, omega late,
+            λ runs.
+              turn (still_runnable (run.state later) id (never_waits later (omega late)) runs));
+      to_writes = fair.to_writes;
+    }
+
+    -- So the run has all that the claim of termination assumes, and the program ends.
+    still_counts :
+        (only_input_brings : (it : Exchange)
+          → brings_request it ≡ true
+          → is_input it.request.name it.request.arguments ≡ true)
+        (more : ℕ)
+        → count brings_request (calls_at run (since + more))
+          ≡ count brings_request (calls_at run since)
+    still_counts only zero = ap (λ t. count brings_request (calls_at run t)) omega
+    still_counts only (suc more) =
+        ap (λ t. count brings_request (calls_at run t)) omega
+        ∙ no_input_comes only (run.step (since + more)) (never_waits (since + more) omega)
+        ∙ still_counts only more
+
+-- **No request stays open for ever.** Take a program that ends if every call returns and only finitely many calls bring a
+-- request. Take a run of it that goes on for ever, in which only calls for input may block, and in which no thread waits
+-- for input while a request is open. Then there is no time from which on a request is open at every moment.
+--
+-- `Open` is for the protocol to say, such as "more was received than sent". The conclusion is a negation, so nothing
+-- here needs excluded middle. It says nothing of how long an answer takes.
+pub none_stays_open {κ μ} :
+    (is_input : (name : String) (arguments : List ℕ) → Bool) (brings_request : Exchange → Bool)
+    → ((it : Exchange)
+        → brings_request it ≡ true
+        → is_input it.request.name it.request.arguments ≡ true)
+    → {program : Program} {main : FunctionId} {claim : Claim {κ, μ}} → IsCorrect program main claim
+    → claim.total ≡ some (if_input_ends is_input brings_request)
+    → (Open : List Exchange → Type 0) (run : Run program)
+    → Starts program (main_call main) (run.state 0)
+    → IsFair (while_clients_wait is_input brings_request) run
+    → NeverHalts run
+    → ((time : ℕ)
+        → Open (calls_at run time)
+        → ¬ (AwaitsInput is_input brings_request (run.state time)))
+    → (since : ℕ) → ¬ ((time : ℕ) → since ≤ time → Open (calls_at run time))
+none_stays_open is_input brings_request only_input_brings correct claimed Open run starts fair
+      endless keeps_up since stays =
+    let never = λ (time : ℕ) (late : since ≤ time). keeps_up time (stays time late) in
+    on_fair_runs correct (if_input_ends is_input brings_request) claimed run starts
+      (fair_to_all is_input brings_request run since never fair) since
+      (λ time late.
+        subst
+          (λ t. count brings_request (calls_at run t) ≡ count brings_request (calls_at run since))
+          (omega late)
+          (still_counts is_input brings_request run since never only_input_brings (time - since)))
+      endless
