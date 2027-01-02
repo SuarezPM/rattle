@@ -1,0 +1,100 @@
+-- Copyright 2026 Rattle Foundation contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Both sides of a key exchange with X25519 get the same secret.
+from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌*◌, ◌/◌, ◌<◌, ◌^◌
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
+from mathlib.Algebra.Group.Monoid use nsmul_left_comm
+from mathlib.AlgebraicGeometry.EllipticCurve.Affine.Basic.WeierstrassCurve use Affine
+from mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point.WeierstrassCurve.Affine.Point use
+    Point, add_comm_group, coded
+from mathlib.Instances.Ring use all_rings
+from mathlib.Prelude.Base use or_elim, 𝟙, ◌•◌
+from native.Bits use bit_and-two-pow-sub-one
+from native.List use get_or, length, set
+from native.Nat use pow-suc
+from p256.Primes use same_mod
+from specs use
+    P, decodeLittleEndian, decodeScalar25519, decodeUCoordinate, encodeUCoordinate, le_bytes, x25519
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from package.x25519.Field use modulus, prime
+from package.x25519.Numbers use Field as K, at
+from package.x25519.Scalar use Bytes
+from package.x25519.X25519 use every_u, on_curve25519, on_twist, x_of
+mod ZMod where
+  pub from mathlib.Data.ZMod.Basic.ZMod use nat_cast-ZMod-val, nat_cast-mod, val
+
+-- The bytes of a number below 2^255 are read as that number: masking the top bit changes nothing.
+reads_back : (count n : ℕ) → n < 256 ^ count → decodeLittleEndian (le_bytes count n) ≡ n
+reads_back zero n h = omega h
+reads_back (suc count) n h =
+    let rest = reads_back count (n / 256) (omega (h, pow-suc 256 count)) in omega rest
+
+length-bytes : (count n : ℕ) → length (le_bytes count n) ≡ count
+length-bytes zero n = refl
+length-bytes (suc count) n = ap suc (length-bytes count (n / 256))
+
+top-below : (count n : ℕ) → n < 128 * 256 ^ count → get_or (le_bytes (suc count) n) count 0 < 128
+top-below zero n h = omega h
+top-below (suc count) n h = top-below count (n / 256) (omega (h, pow-suc 256 count))
+
+set_same : (l : List ℕ) (i : ℕ) → set l i (get_or l i 0) ≡ l
+set_same [] i = refl
+set_same (x ∷ rest) zero = refl
+set_same (x ∷ rest) (suc i) = ap (λ t. x ∷ t) (set_same rest i)
+
+decode-encode : (n : ℕ) → decodeUCoordinate (encodeUCoordinate n) ≡ n % P
+decode-encode n =
+    let m = n % P in
+    let l = le_bytes 32 m in
+    let top : bit_and (get_or l 31 0) 127 ≡ get_or l 31 0 =
+      omega (bit_and-two-pow-sub-one 7 (get_or l 31 0), top-below 31 m omega) in
+    let same : set l 31 (bit_and (get_or l 31 0) 127) ≡ l =
+      ap (λ t. set l 31 t) top ∙ set_same l 31 in
+    ap (λ t. decodeLittleEndian t % P) same ∙ ap (λ t. t % P) (reads_back 32 m omega) ∙ omega
+
+-- What the other side reads from a public key is the x-coordinate that was written.
+reads : (y : K) → at (decodeUCoordinate (encodeUCoordinate (ZMod.val y))) ≡ y
+unfolding at
+reads y =
+    let n = ZMod.val y in
+    ap at (decode-encode n)
+    ∙ ap ℕ↑ (same_mod n modulus)
+    ∙ ZMod.nat_cast-mod n modulus
+    ∙ ZMod.nat_cast-ZMod-val y
+
+mod _ (d : K) (W : Affine K)
+    (multiplies : (k u : List ℕ) (D : Point W)
+      → Bytes k
+      → x_of d D ≡ at (decodeUCoordinate u)
+      → x25519 k u ≡ encodeUCoordinate (ZMod.val (x_of d (decodeScalar25519 k • D)))) where
+  x-of-twice : (a b u : List ℕ) (D : Point W)
+      → Bytes a
+      → Bytes b
+      → x_of d D ≡ at (decodeUCoordinate u)
+      → x25519 a (x25519 b u)
+        ≡ encodeUCoordinate (ZMod.val (x_of d (decodeScalar25519 a • decodeScalar25519 b • D)))
+  x-of-twice a b u D ha hb e =
+      let Q = decodeScalar25519 b • D in
+      let sent : x25519 b u ≡ encodeUCoordinate (ZMod.val (x_of d Q)) = multiplies b u D hb e in
+      multiplies a (x25519 b u) Q ha
+        (sym (reads (x_of d Q)) ∙ ap (λ t. at (decodeUCoordinate t)) (sym sent))
+
+  agree : (a b u : List ℕ) (D : Point W)
+      → Bytes a
+      → Bytes b
+      → x_of d D ≡ at (decodeUCoordinate u)
+      → x25519 a (x25519 b u) ≡ x25519 b (x25519 a u)
+  agree a b u D ha hb e =
+      x-of-twice a b u D ha hb e
+      ∙ ap (λ Q. encodeUCoordinate (ZMod.val (x_of d Q)))
+          (nsmul_left_comm D (decodeScalar25519 b) (decodeScalar25519 a))
+      ∙ sym (x-of-twice b a u D hb ha e)
+
+-- For two secrets of 32 bytes, and any u that both start from.
+pub same_secret :
+    (a b u : List ℕ) → Bytes a → Bytes b → x25519 a (x25519 b u) ≡ x25519 b (x25519 a u)
+same_secret a b u ha hb =
+    or_elim (every_u (at (decodeUCoordinate u))) (λ (D, e). agree 𝟙 _ on_curve25519 a b u D ha hb e)
+      λ (D, e). agree (# 2) _ on_twist a b u D ha hb e

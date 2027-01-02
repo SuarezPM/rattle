@@ -14,6 +14,13 @@ affine x-coordinate of the point `D`, or 0 if `D` is the point at infinity.
 - `every_u`: every number modulo 2²⁵⁵ - 19 is the x-coordinate of a point of one or the other. So the two theorems cover
   every `u` that RFC 7748 accepts, also 0.
 
+[`Agreement.antt`](src/Agreement.antt) draws from them what a key exchange rests on:
+
+- `same_secret`: for two lists `a` and `b` of 32 bytes and any `u`, `x25519 a (x25519 b u) ≡ x25519 b (x25519 a u)`. With 9
+  for `u`, the two inner calls are the public keys of RFC 7748, section 6.1, and the two sides are the secrets that both
+  ends compute. It also holds where that secret is 0, which `shared_secret` refuses: then both ends refuse it. It
+  doesn't say that nobody else can compute the secret.
+
 `•` is that of the commutative group on Mathlib's `WeierstrassCurve.Affine.Point`. `x25519` and the two decoders are
 those of `stack/crypto/x25519/specs`, which `rfc7748/src` links to.
 
@@ -25,6 +32,7 @@ those of `stack/crypto/x25519/specs`, which `rfc7748/src` links to.
 | [`Ladder.antt`](src/Ladder.antt) | the whole ladder, by induction on the bits of the number |
 | [`Scalar.antt`](src/Scalar.antt) | `decodeScalar25519` gives a number below 2²⁵⁵, so the ladder sees all its bits |
 | [`X25519.antt`](src/X25519.antt) | the three theorems |
+| [`Agreement.antt`](src/Agreement.antt) | what one side writes as its public key, the other reads as that x-coordinate; so both get the same secret |
 
 Check them from this folder:
 
