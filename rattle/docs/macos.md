@@ -35,7 +35,7 @@ The Mac package of a release is built from its own commit: the release's commit 
 
 ## Build and run a first program
 
-Keep `rattle`, `libantt_facade.dylib`, `library/` and `cargo-rattle` together. After the installer, `cargo-rattle` is on your `PATH` in a new terminal. The ad hoc signature checks the executable's bytes. It cannot tell you who built it. Check the commit and `target arm64-macos` in the version line.
+Keep `rattle`, `libantt_facade.dylib`, `library/` and `cargo-rattle` together. After the installer, `cargo-rattle` is on your `PATH` in a new terminal. There, set `kit` again with the second line of the install step. The ad hoc signature checks the executable's bytes. It cannot tell you who built it. Check the commit and `target arm64-macos` in the version line.
 
 ```sh
 codesign --verify "$kit/rattle" &&

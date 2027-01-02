@@ -28,7 +28,7 @@ Please don't open a public issue or pull request for a soundness bug before we h
 | The newest 0.1.x, now [0.1.0](https://github.com/rattle-foundation/rattle/releases/tag/v0.1.0), and `main` | Yes |
 | The four previews, `0.1.0-preview.1` to `0.1.0-preview.4` | No |
 
-**Do you still use a preview? Please update now.** The previews have security issues that 0.1.0 fixes. Run the [install line](README.md#get-started) again, or update with the tool you installed Rattle with. Look in your workflows, container files and `rattle-toolchain.toml` too: a version that you pinned there stays until you change it.
+**Do you still use a preview? Please update now.** The previews have security issues that 0.1.0 fixes. Run the [install line](README.md#get-started) again, or update with the tool you installed Rattle with. Look in your workflows, container files and `rattle-toolchain.toml` too: a version that you pinned there stays until you change it. So does a default that you chose with `cargo rattle toolchain`: `cargo rattle toolchain update` installs the newest version and makes it the default.
 
 ## Bugs that are also upstream
 

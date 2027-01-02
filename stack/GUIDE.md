@@ -18,12 +18,11 @@ Clone the repository, and build the crates that the app uses. The script builds 
 ```sh
 git clone https://github.com/rattle-foundation/rattle
 cd rattle
-git checkout v0.1.0    # the release that you installed: `ls ~/.rattle/versions`
 export REPO="$PWD" STACK_OUT="$PWD/out"
 STACK_RUSTFLAGS="-C opt-level=3" stack/test.sh guide
 ```
 
-`-C opt-level=3` turns the optimizer on. The app hashes passwords with 600,000 rounds of PBKDF2, which is slow without it: about five seconds for one login, instead of under one.
+This guide matches the code beside it. To build a release instead, check out its tag and read the guide of that tag. `-C opt-level=3` turns the optimizer on. The app hashes passwords with 600,000 rounds of PBKDF2, which is slow without it: about five seconds for one login, instead of under one.
 
 ```text
 == guide
