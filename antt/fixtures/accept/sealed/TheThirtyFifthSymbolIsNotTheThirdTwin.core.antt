@@ -3,11 +3,12 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- The twin of `TheThirtyFifthSymbolIsNotTheThird`: `υ34` entails `υ0`, so `c0` is `a` under it.
 
-axiom A : Type 0
+data A : Type 0 where
+  a : A
+  b : A
 
-axiom a : A
-
-axiom P : A → Type 0
+P : A → Type 0
+P = λ x. Path A x x
 
 symbol υ0
 
