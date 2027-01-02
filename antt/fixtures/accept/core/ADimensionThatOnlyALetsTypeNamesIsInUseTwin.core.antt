@@ -1,0 +1,18 @@
+-- expect: accept
+-- Copyright 2026 Rattle Foundation contributors
+-- SPDX-License-Identifier: Apache-2.0
+-- The twin of `ADimensionThatOnlyALetsTypeNamesIsInUse`: the type is at `i`, where `x` has it.
+
+axiom A : Type 0
+
+axiom a : A
+
+axiom b : A
+
+axiom P : A → Type 0
+
+k : A → Type 0
+k = λ x. A
+
+t : (i : 𝕀) (p : Path A a b) (x : P (p @ i)) → (j : 𝕀) → P (p @ i)
+t = λ (i : 𝕀) p x. let y : k (p @ i) = a in λ (j : 𝕀). x

@@ -1,0 +1,18 @@
+-- expect: reject [TypeMismatch] t
+-- Copyright 2026 Rattle Foundation contributors
+-- SPDX-License-Identifier: Apache-2.0
+-- Under the `let`, whose type names `i` and whose value does not, a new dimension is another than `i`.
+
+axiom A : Type 0
+
+axiom a : A
+
+axiom b : A
+
+axiom P : A → Type 0
+
+k : A → Type 0
+k = λ x. A
+
+t : (i : 𝕀) (p : Path A a b) (x : P (p @ i)) → (j : 𝕀) → P (p @ j)
+t = λ (i : 𝕀) p x. let y : k (p @ i) = a in λ (j : 𝕀). x
