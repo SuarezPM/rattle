@@ -2403,7 +2403,7 @@ files:
   - {"path": "rattle/tests/programs/README.md", "change": "edited", "why": "A row for `replace/crash_safe`, and what its claim leaves out (#129)"}
   - {"path": "rattle/tools/format/README.md", "change": "edited", "why": "A byte order mark is no known limit any more (#1634)"}
   - {"path": "rattle/logic/guarantees/src/Proofs.antt", "change": "edited", "why": "Name `Answering`, which proves that a server answers every request (#145)"}
-  - {"path": "rattle/logic/guarantees/README.md", "change": "edited", "why": "Say which claim makes a server answer every request (#145)"}
+  - {"path": "rattle/logic/guarantees/README.md", "change": "edited", "why": "Say which claim makes a server answer every request, and what it leaves out (#145)"}
   - {"path": "rattle/logic/contracts/tests/src/Threads/Servers.antt", "change": "edited", "why": "Name `EveryRequest`, a server that answers every request (#145)"}
   - {"path": "rattle/logic/contracts/tests/src/Threads/Servers/App.antt", "change": "edited", "why": "Export three lemmas on turns to `EveryRequest` (#145)"}
   - {"path": "rattle/logic/contracts/tests/src/Support/Io.antt", "change": "edited", "why": "Export `one_more_event` to `EveryRequest` (#145)"}
