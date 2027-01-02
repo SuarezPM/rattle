@@ -1,0 +1,11 @@
+-- expect: accept
+-- Copyright 2026 Rattle Foundation contributors
+-- SPDX-License-Identifier: Apache-2.0
+-- The twin of `ExtensionsOfALiveFaceAreNotAllEqual`: what is `a` under ⊤ is `a`.
+
+axiom A : Type 0
+
+axiom a : A
+
+t : (i : 𝕀) (F : Sub A [⊤ ↦ a] → Type 0) (g : Sub A [⊤ ↦ a] → Sub A [⊤ ↦ a]) (u : Sub A [⊤ ↦ a]) → F (g (in_s a)) → F (g u)
+t = λ (i : 𝕀) F g u x. x

@@ -1,0 +1,11 @@
+-- expect: reject [TypeMismatch] t
+-- Copyright 2026 Rattle Foundation contributors
+-- SPDX-License-Identifier: Apache-2.0
+-- A partial element on a face that can hold isn't the only one: `u` is not `a` there.
+
+axiom A : Type 0
+
+axiom a : A
+
+t : (i : 𝕀) (F : ([i = 0] → A) → Type 0) (g : ([i = 0] → A) → ([i = 0] → A)) (u : ([i = 0] → A)) → F (g (λ [i = 0]. a)) → F (g u)
+t = λ (i : 𝕀) F g u x. x
