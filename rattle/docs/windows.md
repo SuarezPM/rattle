@@ -164,7 +164,11 @@ that `std` has.
 
 ## `cargo rattle prove` on Windows
 
-`cargo-rattle prove` checks the contracts of your package on Windows too, if the compiler package has a proof kit: a folder `prove` with the results for its own `rattle.exe`. A package without one says so and proves nothing.
+`cargo-rattle prove` checks the contracts of your package on Windows too, if the compiler package has a proof kit: a folder `prove` with the results for its own `rattle.exe`. A package without one says so and proves nothing. This line in PowerShell installs Rattle with the kit, about 0.6 GB more to download and 3.3 GB unpacked:
+
+```powershell
+& ([scriptblock]::Create((irm https://rattlefoundation.org/install.ps1))) -Prove
+```
 
 | | |
 |---|---|

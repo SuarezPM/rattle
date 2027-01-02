@@ -56,7 +56,7 @@ On Windows, in PowerShell:
 irm https://rattlefoundation.org/install.ps1 | iex
 ```
 
-Then open a new terminal and make your first program:
+Then open a new terminal, or run the line that the installer prints, and make your first program:
 
 ```sh
 cargo-rattle new hello
@@ -65,7 +65,7 @@ cargo-rattle run
 cargo-rattle prove
 ```
 
-`prove` works on x86-64 Linux, and on Windows with the [proof kit](rattle/docs/windows.md#cargo-rattle-prove-on-windows). The [Mac preview](rattle/docs/macos.md) builds and runs programs, but can't prove them yet.
+`prove` works on x86-64 Linux. On Windows it needs the [proof kit](rattle/docs/windows.md#cargo-rattle-prove-on-windows), and what it proves is the program for Linux, not the `.exe`. The [Mac preview](rattle/docs/macos.md) builds and runs programs, but can't prove them yet.
 
 ### Next steps
 
