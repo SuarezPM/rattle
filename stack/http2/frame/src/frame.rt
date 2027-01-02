@@ -4,7 +4,7 @@
 #![dialect(Rust)]
 
 //! HTTP/2 frames with contracts. `specs/` has the bytes of each frame and the rules of RFC 9113 section 6, and `proofs/`
-//! shows that `decode` reads what `encode` writes.
+//! shows that `decode` reads what `encode` wrote of a frame that follows the rules, without padding and within the limit.
 
 /// The connection preface a client sends first (RFC 9113 section 3.4).
 pub const PREFACE: &[u8; 24] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";

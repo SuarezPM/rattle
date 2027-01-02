@@ -9,7 +9,8 @@
 //! ignore them, as section 4.1 requires.
 //!
 //! The text between the marks is that of `frame/src/frame.rt` without its contracts, and that one is proved: `decode`
-//! ends without a panic for any bytes, and reads what `encode` writes. The README says what the proof covers.
+//! ends without a panic for any bytes. Of a frame that follows the rules, without padding and within the limit, it reads
+//! what `encode` wrote. The README says what the proof covers.
 
 // BEGIN frame/src/frame.rt, without its clauses. The test `proved::text_is_that_of_frame_rt` checks it.
 /// The connection preface a client sends first (RFC 9113 section 3.4).

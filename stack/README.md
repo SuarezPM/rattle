@@ -110,7 +110,7 @@ The SHA-256 of `crypto` is proved: Rattle proves it equal to FIPS 180-4, and `cd
 
 In `x509`, [`Reader::read`](x509/README.md#proof-of-one-der-element) is proved to read exactly one element with a one-byte tag and the shortest length, within its limits. Run `cd stack/x509 && bazel build //der` to check it.
 
-In `http2`, [the reader and the writer of a frame](http2/README.md#proof-of-the-frames) are proved: no bytes make the reader panic, and of a frame that meets the rules and fits the limit, it reads what the writer wrote. Run `cd stack/http2 && bazel build //frame` to check it. Everything else in `stack/` is tested and not proved.
+In `http2`, [the reader and the writer of a frame](http2/README.md#proof-of-the-frames) are proved: no bytes make the reader panic, and of a frame that follows the rules, without padding and within the limit, it reads what the writer wrote. Run `cd stack/http2 && bazel build //frame` to check it. Everything else in `stack/` is tested and not proved.
 
 ## Packing and publishing a crate
 
