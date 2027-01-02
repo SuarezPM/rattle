@@ -16,9 +16,10 @@ A release that has a Mac download lists `rattle-aarch64-macos.tar.gz` on the [re
 
 ```sh
 curl -fsSL https://rattlefoundation.org/install.sh | sh
+kit="$HOME/.rattle/current"
 ```
 
-It compares the download's SHA-256 with the release's `SHA256SUMS` and with the site, checks each file against the list inside the archive, and unpacks into `~/.rattle`. `--uninstall` removes it again.
+The second line is for the commands on this page. The script compares the download's SHA-256 with the release's `SHA256SUMS` and with the site, checks each file against the list inside the archive, and unpacks into `~/.rattle`. `--uninstall` removes it again.
 
 To do it by hand, take the archive and `SHA256SUMS` from the release page:
 
@@ -34,7 +35,7 @@ The Mac package of a release is built from its own commit: the release's commit 
 
 ## Build and run a first program
 
-Keep `rattle`, `libantt_facade.dylib`, `library/` and `cargo-rattle` together. After the installer, `cargo-rattle` is on your `PATH` and `kit` is `$HOME/.rattle/current`. The ad hoc signature checks the executable's bytes. It cannot tell you who built it. Check the commit and `target arm64-macos` in the version line.
+Keep `rattle`, `libantt_facade.dylib`, `library/` and `cargo-rattle` together. After the installer, `cargo-rattle` is on your `PATH` in a new terminal. There, set `kit` again with the second line of the install step. The ad hoc signature checks the executable's bytes. It cannot tell you who built it. Check the commit and `target arm64-macos` in the version line.
 
 ```sh
 codesign --verify "$kit/rattle" &&

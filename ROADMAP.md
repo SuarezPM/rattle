@@ -11,11 +11,20 @@ The page has no dates, because we promise none. What works today, feature by fea
 - The compiler builds itself on Linux x86-64, and its last two builds are byte for byte equal. The first recorded run took 2 h 28 min. The compiler of preview 2 was built from source on two machines, by two people, with the same bytes as the download ([the record](rattle/docs/bootstrap-linux.md)).
 - A first program, built, run and timed against Rust ([the note](rattle/docs/hello-world-timing.md)).
 - Rattle 0.1.0, as a download for Linux, Windows and macOS on Apple silicon: the compiler and AnTT, with a checksum for each archive ([the release page](https://github.com/rattle-foundation/rattle/releases/tag/v0.1.0)). It is early. The security bugs of the first preview are fixed, and others may be left. Windows programs run, and nothing about them is proved ([Rattle on Windows](rattle/docs/windows.md)).
+- A promise for 0.1.x: code that builds with 0.1.0 builds with every later 0.1.x, with the three exceptions that [the page](docs/promises.md#from-one-release-to-the-next) names.
+- Thirteen [starter programs](https://github.com/rattle-foundation/rattle/tree/v0.1.0/rattle/examples/programs) to copy and build on, in the source of 0.1.0.
+- Typed database queries with [`orm`](https://github.com/rattle-foundation/rattle/tree/v0.1.0/stack/orm), and packages that use other packages, in 0.1.0.
 - `cargo rattle`, the command half of a package manager ([stack/cargo-rattle](stack/cargo-rattle/README.md)). `cargo rattle prove` works from the download on Linux, on a machine with no checkout. With preview 3 it proved the package that `cargo rattle new` makes in 16 seconds on one processor the first time, and it refuses a false contract with status 101 and the goal named.
 - `cargo rattle status` lists each function as proved, unproved, without a contract or foreign, and `cargo rattle build` ends with the counts and what is assumed. "Only tested" is not listed, because the tool can't know it ([#105](https://github.com/rattle-foundation/rattle/issues/105)).
 - A refused proof shows values that break the contract, under the names of your code, where the compiler finds them ([#106](https://github.com/rattle-foundation/rattle/issues/106)).
 - Editor support for proofs: the [language server](stack/lsp/README.md) shows errors, definitions, hover, completion and open proof goals, and offers an action that adds the compiler's answer to a goal. It is built from source and is in no release package yet.
 - A web stack in [`stack/`](stack/README.md). It is tested. Proofs cover parts of `crypto` (a TLS 1.3 record opens to what was sealed for ChaCha20-Poly1305 and AES-128-GCM, AES and AES-GCM compute what FIPS 197 and SP 800-38D say, and in P-256 point addition and doubling, scalar multiplication, ECDSA verification and signing with a given `k` compute what their specifications say) and, in `http`, the request-head reader, where a request body ends and the chunked decoder.
+
+## Next release: 0.1.1
+
+- **One tree.** `main` gets everything that is in the source of 0.1.0. Today the libraries `args` and `orm`, the starter programs and some proofs are only there.
+- **Fixes** for what people report about 0.1.0. If something breaks for you, [open an issue](https://github.com/rattle-foundation/rattle/issues).
+- **More proofs** for the libraries in [`stack/`](stack/README.md).
 
 ## Now: the core
 

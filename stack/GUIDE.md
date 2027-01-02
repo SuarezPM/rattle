@@ -18,12 +18,11 @@ Clone the repository, and build the crates that the app uses. The script builds 
 ```sh
 git clone https://github.com/rattle-foundation/rattle
 cd rattle
-git checkout v0.1.0-preview.4    # the release that you installed: `ls ~/.rattle/versions`
 export REPO="$PWD" STACK_OUT="$PWD/out"
 STACK_RUSTFLAGS="-C opt-level=3" stack/test.sh guide
 ```
 
-`-C opt-level=3` turns the optimizer on. The app hashes passwords with 600,000 rounds of PBKDF2, which is slow without it: about five seconds for one login, instead of under one.
+This guide matches the code beside it. To build a release instead, check out its tag and read the guide of that tag. `-C opt-level=3` turns the optimizer on. The app hashes passwords with 600,000 rounds of PBKDF2, which is slow without it: about five seconds for one login, instead of under one.
 
 ```text
 == guide
@@ -1194,9 +1193,9 @@ stack/rattle.sh PACKAGE guide
 
 It needs a C compiler, `cc`: the server's event loop calls `epoll`, so programs that stand on `server` are linked with libc.
 
-The guide's app builds and its tests pass, and so do `server` and the other crates below it. **Use Preview 4 or later.** The compiler of Preview 3 cannot build `server` or the app.
+The guide's app builds and its tests pass, and so do `server` and the other crates below it. **Use 0.1.0 or later.** The compiler of Preview 3 cannot build `server` or the app.
 
-On Linux with Preview 4, every library in `stack/` except `lsp` builds. The tests of `ui-state` still fail to build. The five crates that depend on it can run their own tests. The script lists each known failure and its reason. Most need a panic to be caught, and a panic ends the process under Rattle.
+On Linux with 0.1.0, every library in `stack/` that was tried builds, except `lsp`. `secrets`, `aws-live`, `google` and `google-live` were not tried with it. The tests of `ui-state` still fail to build. The five crates that depend on it can run their own tests. The script lists each known failure and its reason. Most need a panic to be caught, and a panic ends the process under Rattle.
 
 Every build in `rattle.sh` uses `--unproved`. A successful run gives no proof.
 

@@ -634,7 +634,7 @@ A clause (`requires`, `ensures`) is not Rust. It is AnTT, the language of the pr
 | `match r { Ok(d) => d < 10, Err(_) => true }` | `elim r [ Ok d ↦ d < 10 \| Err e ↦ ⊤ ]` |
 | `self.value`, where the method takes `&mut self` | `self.old.value` before the call, `self.new.value` after it |
 | `State::Done` | `types.Done` |
-| `v[i]`, `v.len()` | `get_elem? v.now i ≡ Some x`, `length v.now` |
+| `v[i]`, `v.len()` | `get_elem? v.now i ≡ Some x`, after `ghost { from native.List use get_elem? };`, and `length v.now` |
 | `map[&k]` | `lookup map.now (eqb k) ≡ Some v`, after `ghost { from Rattle.std.specs.Collections.Hashed use lookup };` |
 
 A clause cannot call a Rust method: it uses the library's words on what a value holds.

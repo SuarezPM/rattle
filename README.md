@@ -56,7 +56,7 @@ On Windows, in PowerShell:
 irm https://rattlefoundation.org/install.ps1 | iex
 ```
 
-Then open a new terminal and make your first program:
+Then open a new terminal, or run the line that the installer prints, and make your first program:
 
 ```sh
 cargo-rattle new hello
@@ -65,7 +65,7 @@ cargo-rattle run
 cargo-rattle prove
 ```
 
-`prove` works on x86-64 Linux, and on Windows with the [proof kit](rattle/docs/windows.md#cargo-rattle-prove-on-windows). The [Mac preview](rattle/docs/macos.md) builds and runs programs, but can't prove them yet.
+`prove` works on x86-64 Linux. On Windows it needs the [proof kit](rattle/docs/windows.md#cargo-rattle-prove-on-windows), and what it proves is the program for Linux, not the `.exe`. The [Mac preview](rattle/docs/macos.md) builds and runs programs, but can't prove them yet.
 
 ### Next steps
 
@@ -145,7 +145,7 @@ Numbers count finished features. Click a symbol to follow the work or join it. "
 
 | Part | Works today | Being built |
 |:--|:--|:--|
-| **Language**<br>68&nbsp;of&nbsp;78 | Generics, traits, closures, async, threads, macros, C calls | [9 open features](docs/project/FUNCTIONALITY-CHECKLIST.yaml) |
+| **Language**<br>68&nbsp;of&nbsp;78 | Generics, traits, closures, async, threads, macros, C calls | [9 open features](https://github.com/rattle-foundation/rattle/blob/v0.1.0/docs/project/FUNCTIONALITY-CHECKLIST.yaml) |
 | **Standard&nbsp;library**<br>42&nbsp;of&nbsp;45 | Collections, files, network, time, locks, SIMD | [every&nbsp;method](https://github.com/rattle-foundation/rattle/issues/17), [contracts](https://github.com/rattle-foundation/rattle/issues/17), [allocators](https://github.com/rattle-foundation/rattle/issues/18) |
 | **Compiler**<br>9&nbsp;of&nbsp;15 | Optimized builds, clear errors, an interpreter that finds undefined behavior | [LLVM&nbsp;backend](https://github.com/rattle-foundation/rattle/issues/34) |
 | **Proofs**<br>4&nbsp;of&nbsp;8 | Contracts, no undefined behavior, down to the machine code | [ARM64&nbsp;model](https://github.com/rattle-foundation/rattle/issues/31) |
@@ -156,7 +156,7 @@ Numbers count finished features. Click a symbol to follow the work or join it. "
 
 The core comes first: language, library, compiler and proofs, then the tools. Front end, backend and cloud work today with `rustc` and stay in the tree; with Rattle, every library but `lsp` builds, though a program built with Rattle can't give `ui-state` a component yet ([the limits](docs/production.md#limits-that-matter-in-production)). They come after the core.
 
-[Every feature](docs/project/FUNCTIONALITY-CHECKLIST.yaml) is listed with its status, and [this page](docs/platforms.md) says what a proof means on each system.
+[Every feature of 0.1.0](https://github.com/rattle-foundation/rattle/blob/v0.1.0/docs/project/FUNCTIONALITY-CHECKLIST.yaml) is listed with its status, and [this page](docs/platforms.md) says what a proof means on each system.
 
 ## Roadmap
 
@@ -194,7 +194,7 @@ Projects by other people that we build with, test for, or learn from. Each keeps
 
 | Project | What it is | What we are working on together |
 |---|---|---|
-| [Bob](https://github.com/Bndrwe/bob) | A 3D renderer in 1.17 MB, built without its proofs. A second build, of 1.59 MB, proves every operator, index and float operation in its `src/` safe ([how we build it](docs/partners.md)) | Building and proving it with each release before it goes out |
+| [Bob](https://github.com/Bndrwe/bob) | A 3D renderer in 1.28 MB, built without its proofs. A second build, of 1.87 MB, proves every operator, index and float operation in its `src/` safe ([how we build it](docs/partners.md)) | Building and proving it with each release before it goes out |
 | [maraca](https://github.com/apenugon/maraca) | A package manager and [registry](https://maraca.dev) with more than 4,000 packages, more than 3,900 of them proved on its own server | One package format, so that `cargo rattle add <pkg> --index maraca` can use its packages |
 | [rattlebell](https://github.com/rattlebell/rattlebell) | A package manager, `bell`, and a [registry](https://rattlebell.com) that [checks published versions](https://rattlebell.com/docs/platform-checker) with `cargo-rattle prove` | Rebuilding the previews from source on its machines, to see that the bytes are the same |
 | [Couplet](https://github.com/notrabbits/rattle-couplet) | Finds contracts that say too little, and shows two answers that both pass | Trying it on the contracts of our library |

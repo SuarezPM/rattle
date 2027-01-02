@@ -1,6 +1,6 @@
 # The second kernel's rules, translated to Lean again
 
-The kernel in [`kernels/proved`](../../kernels/proved) was proved sound upstream, over a Lean translation of its Rust code. Neither the translation, the proof nor the scripts were published, and the tools had patches ([`docs/kernel/proved.md`](../../docs/kernel/proved.md)). [#1606](https://github.com/rattle-foundation/rattle/issues/1606) asks whether the released tools can make that translation.
+The kernel in [`kernels/proved`](../../kernels/proved) was proved sound upstream at commit `3237c1496b`, over a Lean translation of its Rust code. Neither the translation, the proof nor the scripts were published, and the tools had patches ([`docs/kernel/proved.md`](../../docs/kernel/proved.md)). [#1606](https://github.com/rattle-foundation/rattle/issues/1606) asks whether the released tools can make that translation.
 
 **They can, without a patch.** `translate.sh` takes the crate `kernels/proved/kernel` from a checkout to Lean, builds all of it, and checks a first property. That is 25,377 lines of Lean for the functions, with no `sorry`. On 12 threads it took 1 min 44 s, Mathlib not counted.
 

@@ -10,6 +10,8 @@ Rattle package was a `.tar.gz` with the same files.) The release page is
 |---|---|---|
 | `rattle-x86_64-linux.tar.xz` | Rattle, with the proof kit | tar in **one xz stream** (see below) |
 | `rattle-x86_64-windows.zip` | Rattle, without proofs | zip |
+| `rattle-aarch64-macos.tar.gz` | Rattle for Macs with Apple silicon, without proofs (from 0.1.0 on) | tar in gzip |
+| `rattle-x86_64-windows-prove.zip` | the proof kit for the Windows package, to unpack in its folder (from 0.1.0 on) | zip |
 | `antt-x86_64-linux.tar.gz` | AnTT alone | tar in gzip |
 | `antt-x86_64-windows.zip` | AnTT alone | zip |
 | `antt-aarch64-macos.tar.gz` | AnTT alone, for Macs with Apple silicon | tar in gzip |
@@ -19,7 +21,7 @@ The name of a file never changes, only the tag does. The sums on the release pag
 
 ## Inside a package
 
-Every archive has one folder at the top, named like the archive without its ending (`rattle-x86_64-linux`, ...). No other path comes first.
+Every archive but the proof kit for Windows has one folder at the top, named like the archive without its ending (`rattle-x86_64-linux`, ...). No other path comes first. The kit has `prove/`, `licenses-prove/` and `VERSION-prove` at its top, to unpack in the folder of the Windows package, and no `SHA256SUMS`.
 The archives keep which files are executable. There are no hard links, no absolute names and no `..`. The only symbolic links are in the Linux Rattle package:
 `std/NAME.rts -> NAME.rto`, for each of the seven crates, a relative link to the file beside it (in the Windows package each `NAME.rts` is a file of its own).
 
@@ -53,11 +55,16 @@ library, with its `antt-project.json`), `examples/`, `licenses/`, `LICENSE`, `NO
 The macOS package is made on GitHub's runner, not on the machines of the other packages: its `BUILD-INFO.md` names the run. Its programs are built for macOS 11
 and later and tested on macOS 15 only. They carry the signature that the linker writes, and Apple has not notarized them. After a download with a browser (not
 with `curl`), `xattr -dr com.apple.quarantine antt-aarch64-macos` takes the mark away that stops the first start
-(from the notes of Apple and others, not tried on a Mac yet). There is no Rattle package for macOS yet.
+(from the notes of Apple and others, not tried on a Mac yet).
+
+**`rattle-aarch64-macos`** has `rattle`, `libantt_facade.dylib`, which has to stay beside it, `cargo-rattle`, `library/` (the sources of the standard library, compiled on your Mac), `build.sh`,
+`hello.rt`, `examples/`, `licenses/`, the license and notice files, and the four text files. It has no `std/` and no `prove/`. Apple has not signed or notarized it
+([Rattle on macOS](macos.md)).
 
 ## Version and integrity
 
 - `VERSION` is a text file of three lines: `version VERSION`, `commit <40 hex>`, `repository https://github.com/rattle-foundation/rattle`.
+  The Rattle package for macOS has a fourth, `base <40 hex>`: it is built from a commit of its own, `commit`, which is the release's commit, `base`, and the Mac port.
   Its first line is the version of the package. `cargo-rattle --version` prints `cargo rattle VERSION+<12 hex of the commit>` (`cargo-rattle` in place of `cargo rattle` where `PATH` has no Cargo),
   `antt --version` prints `antt VERSION+<12 hex>` and then build data. `rattle --version` prints the version, the commit and the target.
 - `SHA256SUMS` inside a package lists every file of the package but itself and the links, in `sha256sum` format with paths below the package folder. `BUILD-INFO.md` says how the
@@ -75,6 +82,6 @@ Blocks are cut at file borders where a file is larger than 8 MB.
 
 ## What will not change
 
-The file names above, the folder at the top, the paths `rattle`, `cargo-rattle`, `antt`, `antt-core`, `lib/`, `std/`, `prove/source`, `prove/prebuilt`, `prove/KIT.json`, `VERSION` and its three lines,
-the `SHA256SUMS` format, and the rule that Windows has no `prove/`. New files may be added anywhere; a tool should ignore what it does not know. The
+The file names above, the folder at the top, the paths `rattle`, `cargo-rattle`, `antt`, `antt-core`, `lib/`, `std/`, `prove/source`, `prove/prebuilt`, `prove/KIT.json`, `VERSION` and its first three lines,
+the `SHA256SUMS` format, and the rule that the packages for Windows and macOS have no `prove/`. New files may be added anywhere; a tool should ignore what it does not know. The
 `std/` files may get a crate more. The archive format of a file may change only with a new file name.
