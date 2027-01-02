@@ -41,7 +41,14 @@ BUILD = {
     "CARGO_PROFILE_DEV_OVERFLOW_CHECKS": "true",
 }
 # The quick ones first, since the first that fails is enough.
-KERNEL_TESTS = ("antt_judge", "antt_judge_rules_typed", "antt_judge_cheap", "antt_judge_sessions", "antt_judge_door")
+KERNEL_TESTS = (
+    "antt_judge",
+    "antt_judge_rules_typed",
+    "antt_judge_declarations",
+    "antt_judge_cheap",
+    "antt_judge_sessions",
+    "antt_judge_door",
+)
 SLOW_KERNEL_TESTS = ("antt_judge_runs",)
 SECONDS = {"kernel": 90, "gate": 300}
 # In memory, and not of address space: the kernel reserves much more than it uses.

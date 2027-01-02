@@ -2408,3 +2408,4 @@ files:
   - {"path": "rattle/logic/contracts/tests/src/Threads/Servers.antt", "change": "edited", "why": "Name `EveryRequest`, a server that answers every request (#145)"}
   - {"path": "rattle/logic/contracts/tests/src/Threads/Servers/App.antt", "change": "edited", "why": "Export three lemmas on turns to `EveryRequest` (#145)"}
   - {"path": "rattle/logic/contracts/tests/src/Support/Io.antt", "change": "edited", "why": "Export `one_more_event` to `EveryRequest` (#145)"}
+  - {"path": "antt/kernels/judge/Cargo.toml", "change": "edited", "why": "Name the tests of `tests/declarations.rs` (#1601)"}

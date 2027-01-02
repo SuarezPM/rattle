@@ -19,6 +19,10 @@ name = "antt_judge_cheap"
 path = "tests/cheap.rs"
 
 [[test]]
+name = "antt_judge_declarations"
+path = "tests/declarations.rs"
+
+[[test]]
 name = "antt_judge_door"
 path = "tests/door.rs"
 

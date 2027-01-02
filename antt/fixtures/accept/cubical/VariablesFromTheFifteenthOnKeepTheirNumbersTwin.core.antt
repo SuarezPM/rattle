@@ -1,0 +1,14 @@
+-- expect: accept
+-- Copyright 2026 Rattle Foundation contributors
+-- SPDX-License-Identifier: Apache-2.0
+-- Variables of 𝕀 and of 𝔽 from the fifteenth on are told apart by numbers, and none of the one has a number of the other.
+-- The twin of `VariablesFromTheFifteenthOnKeepTheirNumbers`: here `j = 0` is assumed too.
+
+axiom A : Type 0
+
+axiom P : A → Type 0
+
+axiom g : (i j : 𝕀) → A
+
+t : (d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 : 𝕀) (φ : 𝔽) (j k : 𝕀) → [φ ∧ j = 0 ∧ k = 1] → P (g j k) → P (g 0 1)
+t = λ (d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 : 𝕀) (φ : 𝔽) (j k : 𝕀). λ [φ ∧ j = 0 ∧ k = 1]. λ x. x
