@@ -65,6 +65,8 @@ docker run --rm ghcr.io/rattle-foundation/rattle:light cargo-rattle --version
 
 Then write [your first proof](https://docs.rattlefoundation.org/docs/first-proof). Rattle 0.1 is early and nobody has audited it, so use it only on code that you trust.
 
+**Coming from a preview?** Please update: the previews have security issues that 0.1.0 fixes ([which versions get fixes](SECURITY.md#which-versions-get-fixes)).
+
 Version 0.1.0 is built from the tag [`v0.1.0`](https://github.com/rattle-foundation/rattle/tree/v0.1.0). The `main` branch holds newer work.
 
 For more practice, [Proofs All the Way Down](https://proofsallthewaydown.com/) by Justin Leitgeb is an independent book with exercises, solutions and proofs you can try in your browser.
@@ -221,7 +223,7 @@ Numbers count finished features. Click a symbol to follow the work or join it. "
 
 | Part | Works today | Being built |
 |:--|:--|:--|
-| **Language**<br>68&nbsp;of&nbsp;78 | Generics, traits, closures, async, threads, macros, C calls | [9 open features](docs/project/FUNCTIONALITY-CHECKLIST.yaml) |
+| **Language**<br>68&nbsp;of&nbsp;78 | Generics, traits, closures, async, threads, macros, C calls | [9 open features](https://github.com/rattle-foundation/rattle/blob/v0.1.0/docs/project/FUNCTIONALITY-CHECKLIST.yaml) |
 | **Standard&nbsp;library**<br>42&nbsp;of&nbsp;45 | Collections, files, network, time, locks, SIMD | [every&nbsp;method](https://github.com/rattle-foundation/rattle/issues/17), [contracts](https://github.com/rattle-foundation/rattle/issues/17), [allocators](https://github.com/rattle-foundation/rattle/issues/18) |
 | **Compiler**<br>9&nbsp;of&nbsp;15 | Optimized builds, clear errors, an interpreter that finds undefined behavior | [LLVM&nbsp;backend](https://github.com/rattle-foundation/rattle/issues/34) |
 | **Proofs**<br>4&nbsp;of&nbsp;8 | Contracts, no undefined behavior, down to the machine code | [ARM64&nbsp;model](https://github.com/rattle-foundation/rattle/issues/31) |
@@ -232,7 +234,7 @@ Numbers count finished features. Click a symbol to follow the work or join it. "
 
 The core comes first: language, library, compiler and proofs, then the tools. Front end, backend and cloud work today with `rustc` and stay in the tree; with Rattle, every library but `lsp` builds, though a program built with Rattle can't give `ui-state` a component yet ([the limits](docs/production.md#limits-that-matter-in-production)). They come after the core.
 
-[Every feature](docs/project/FUNCTIONALITY-CHECKLIST.yaml) is listed with its status, and [this page](docs/platforms.md) says what a proof means on each system.
+[Every feature of 0.1.0](https://github.com/rattle-foundation/rattle/blob/v0.1.0/docs/project/FUNCTIONALITY-CHECKLIST.yaml) is listed with its status, and [this page](docs/platforms.md) says what a proof means on each system.
 
 ## Roadmap
 
@@ -270,7 +272,7 @@ Projects by other people that we build with, test for, or learn from. Each keeps
 
 | Project | What it is | What we are working on together |
 |---|---|---|
-| [Bob](https://github.com/Bndrwe/bob) | A 3D renderer in 1.17 MB, built without its proofs. A second build, of 1.59 MB, proves every operator, index and float operation in its `src/` safe ([how we build it](docs/partners.md)) | Building and proving it with each release before it goes out |
+| [Bob](https://github.com/Bndrwe/bob) | A 3D renderer in 1.28 MB, built without its proofs. A second build, of 1.87 MB, proves every operator, index and float operation in its `src/` safe ([how we build it](docs/partners.md)) | Building and proving it with each release before it goes out |
 | [maraca](https://github.com/apenugon/maraca) | A package manager and [registry](https://maraca.dev) with more than 600 packages | One package format, so that `cargo rattle` can use its packages |
 | [rattlebell](https://github.com/rattlebell/rattlebell) | A package manager, `bell`, and a [registry](https://rattlebell.com) that [checks published versions](https://rattlebell.com/docs/platform-checker) with `cargo-rattle prove` | Rebuilding the previews from source on its machines, to see that the bytes are the same |
 | [Couplet](https://github.com/notrabbits/rattle-couplet) | Finds contracts that say too little, and shows two answers that both pass | Trying it on the contracts of our library |

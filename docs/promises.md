@@ -35,7 +35,7 @@ We ship no compiler package for any other system. The [platform table](../README
 
 ## From one release to the next
 
-Code that builds with 0.1.0 builds with every later 0.1.x, unless a false proof, a wrong compilation or a security fault can only be fixed by refusing it. 0.2 may change anything, and its release notes will name each break and what to write instead. Pin your version, and build and prove again after you move.
+Code that builds with 0.1.0 builds with every later 0.1.x, unless a false proof, a wrong compilation or a security fault can only be fixed by refusing it. 0.2 may change anything, and its release notes will name each break and what to write instead. Pin your version, and build and prove again after you move. The previews before 0.1.0 [get no more security fixes](../SECURITY.md#which-versions-get-fixes).
 
 Three more things hold within 0.1.x:
 

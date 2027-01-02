@@ -21,6 +21,15 @@ Please include the smallest input you can that shows the bug, the commit you use
 
 Please don't open a public issue or pull request for a soundness bug before we have had a chance to look at it. We will try to reply within a week, work on a fix with you, and credit you unless you'd rather not be named.
 
+## Which versions get fixes
+
+| Version | Gets security fixes |
+|---|---|
+| The newest 0.1.x, now [0.1.0](https://github.com/rattle-foundation/rattle/releases/tag/v0.1.0), and `main` | Yes |
+| The four previews, `0.1.0-preview.1` to `0.1.0-preview.4` | No |
+
+**Do you still use a preview? Please update now.** The previews have security issues that 0.1.0 fixes. Run the [install line](README.md#get-started) again, or update with the tool you installed Rattle with. Look in your workflows, container files and `rattle-toolchain.toml` too: a version that you pinned there stays until you change it.
+
 ## Bugs that are also upstream
 
 Most of this code comes from [anthropics/rattle](https://github.com/anthropics/rattle), so a bug here is often a bug there too. Reports of such bugs are welcome here. We fix them here, and tell that project where it takes reports.
